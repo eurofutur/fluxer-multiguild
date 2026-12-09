@@ -14,7 +14,7 @@ Show the communities (guilds) of **all your signed-in accounts** in the Fluxer d
 - A guild that two of your accounts have joined appears twice, once per account.
 - Nothing moves or flickers when you switch accounts: each group keeps its position and its guild order, and the app's short-lived top notice bar is held back during the switch.
 - Drag a group by its account avatar to change the order; the order is remembered.
-- Click a guild of another account: Fluxer switches to that account and opens the guild. The page fades out, the clicked guild shows a loader (a pie that fills), a waiting screen shows the account you are going to ("Login", its picture, its name, and a small animation: a paddler drops into the Fluxer waves and paddles away while they widen), and the new page fades in once it is loaded.
+- Click a guild of another account: Fluxer switches to that account and opens the guild. The page fades out, the clicked guild shows a loader (a pie that fills), a waiting screen shows the account you are going to ("Login", its picture, its name, and a small animation: a paddler drops into the Fluxer waves and paddles while they widen), and the new page fades in once it is loaded.
 - Mention counts and unread marks of the other accounts appear on their guilds.
 - Fluxer keeps updating normally (package updates and the daily interface updates).
 
