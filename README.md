@@ -44,6 +44,8 @@ Then quit Fluxer completely (tray icon > Quit) and start it again.
 
 An install that you unselect gets its original app back. `./install.sh --all` skips the menu.
 
+To see what the installer would do without changing anything, run `./install.sh --dry-run` (the menu still works).
+
 For another location, pass the directory that contains `resources/`:
 
 ```sh
@@ -65,6 +67,7 @@ Do not edit files of the Fluxer package by hand; `install.sh`, `uninstall.sh` an
 | Task | Command |
 |---|---|
 | Update the plugin | `git pull && ./install.sh` |
+| Preview an install, change nothing | `./install.sh --dry-run` |
 | Check the installation | `./doctor.sh` |
 | Turn it off for one launch | `FLUXER_MULTIGUILD=0 fluxer` |
 | Remove everything | `./uninstall.sh` |

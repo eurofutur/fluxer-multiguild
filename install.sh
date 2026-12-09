@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # fluxer-multiguild installer. Unofficial, not affiliated with Fluxer.
-# Usage: ./install.sh [--all] [FLUXER_DIR...]
+# Usage: ./install.sh [--all] [--dry-run] [FLUXER_DIR...]
 #   FLUXER_DIR: a Fluxer install directory (the one that contains "resources/").
 #   Without directories, the usual Linux locations are searched.
 #   In a terminal, a menu lets you choose among the installs found
 #   (Up/Down: move, Space: select, Enter: confirm). --all skips the menu.
 #   Without a terminal (script, AI agent), every install found is used.
+#   --dry-run shows the menu and what would be done, and changes nothing.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
@@ -48,9 +49,15 @@ fi
 
 # 1. Find the Fluxer installs.
 choose_all=0
+dry_run=0
 args=()
 for arg in "$@"; do
-	if [ "$arg" = "--all" ]; then choose_all=1; else args+=("$arg"); fi
+	case "$arg" in
+		--all) choose_all=1 ;;
+		--dry-run | -n) dry_run=1 ;;
+		-*) fail "unknown option: $arg" ;;
+		*) args+=("$arg") ;;
+	esac
 done
 found=()
 if [ "${#args[@]}" -gt 0 ]; then candidates=("${args[@]}"); else candidates=("${DEFAULT_DIRS[@]}"); fi
@@ -117,17 +124,57 @@ choose_dirs() {
 dirs=("${found[@]}")
 if [ "$choose_all" -eq 0 ] && [ -t 0 ] && [ -t 1 ]; then
 	choose_dirs
-	if [ "${#dirs[@]}" -eq 0 ]; then
+	if [ "${#dirs[@]}" -eq 0 ] && [ "$dry_run" -eq 0 ]; then
 		say "Nothing selected. Nothing was changed. To remove the plugin, run ./uninstall.sh"
 		exit 0
 	fi
 fi
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+PLUGIN_DIR="$DATA_HOME/fluxer-multiguild"
+
+if [ "$dry_run" -eq 1 ]; then
+	say "Dry run: nothing is changed. A real run would do this:"
+	if [ -L "$PLUGIN_DIR" ]; then
+		say "  - leave the plugin directory as is (development symlink): $PLUGIN_DIR"
+	else
+		say "  - copy the 4 plugin files to $PLUGIN_DIR"
+	fi
+	need_root=0
+	for dir in "${found[@]}"; do
+		chosen=0
+		for picked_dir in "${dirs[@]}"; do [ "$picked_dir" = "$dir" ] && chosen=1; done
+		if [ "$chosen" -eq 1 ]; then
+			[ -w "$dir/resources" ] || need_root=1
+			if has_shim "$dir"; then
+				say "  - $dir: the plugin is already installed; put the current shim again"
+			else
+				say "  - $dir: move resources/app.asar to resources/fluxer-multiguild/app.asar, put the shim in its place"
+			fi
+		elif has_shim "$dir"; then
+			[ -w "$dir/resources" ] || need_root=1
+			say "  - $dir: not selected; put the original app back"
+		else
+			say "  - $dir: not selected; leave it untouched"
+		fi
+	done
+	if [ "$need_root" -eq 1 ]; then
+		say "  - ask for sudo once (the Fluxer install directory belongs to root)"
+		if command -v pacman >/dev/null 2>&1; then
+			say "  - write the pacman hook $HOOK and the helper files in $SYSTEM_DIR"
+		else
+			say "  - write the helper files in $SYSTEM_DIR (no pacman: no hook)"
+		fi
+	else
+		say "  - no root needed; helper files go to $PLUGIN_DIR/system"
+	fi
+	say "  - run ./doctor.sh"
+	exit 0
+fi
+
 say "Installing for:"
 printf '  %s\n' "${dirs[@]}"
 
 # 2. User part: the plugin itself (no root).
-DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
-PLUGIN_DIR="$DATA_HOME/fluxer-multiguild"
 if [ -L "$PLUGIN_DIR" ]; then
 	say "Plugin directory is a symlink (development setup), left as is: $PLUGIN_DIR"
 else
