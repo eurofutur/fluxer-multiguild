@@ -5,8 +5,7 @@
 <h1 align="center">fluxer-multiguild</h1>
 
 <p align="center">
-  <b>All your Fluxer accounts and guilds in one place</b><br>
-  A plugin for the official Fluxer desktop app on Linux.
+  <b>All your Fluxer accounts and guilds in one place</b>
 </p>
 
 ---
