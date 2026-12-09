@@ -12,6 +12,10 @@ const INTERNALS_DELAY_MS = 2000;
 const ORDER_SETTLE_MS = 1500;
 const SWITCH_TIMEOUT_MS = 8000;
 const BAR_SETTLE_MS = 700;
+const FADE_MS = 125;
+const LOAD_QUIET_MS = 200;
+const LOAD_TIMEOUT_MS = 4000;
+const CONTENT_SELECTOR = '[data-flx="app.guilds-layout.content-container"]';
 const NOTICE_BAR_SELECTOR = '[data-flx="app.guilds-layout.nagbar-stack"]';
 const SOURCES = {
 	commands: 'fluxer_app/src/features/search/commands/QuickSwitcherCommands.tsx',
@@ -35,6 +39,10 @@ const state = {
 	known: new Map(),
 	nativeOrder: new Map(),
 	orderCandidate: null,
+	switchMs: 1200,
+	switchStartedAt: 0,
+	loader: null,
+	loaderTimer: null,
 	elements: new Map(),
 	frame: null,
 };
@@ -214,31 +222,70 @@ function image(url, fallbackText) {
 	return holder;
 }
 
+/** Waits until the clicked guild is on screen and its page has stopped changing. */
+function whenLoaded(guildId, isCurrent) {
+	return new Promise((resolve) => {
+		const startedAt = performance.now();
+		let lastChange = performance.now();
+		const watcher = new MutationObserver(() => {
+			lastChange = performance.now();
+		});
+		const content = document.querySelector(CONTENT_SELECTOR);
+		if (content) watcher.observe(content, {childList: true, subtree: true});
+		const check = () => {
+			const now = performance.now();
+			const onTarget = location.pathname.startsWith(`/channels/${guildId}`);
+			const quiet = now - lastChange >= LOAD_QUIET_MS;
+			if (!isCurrent() || (onTarget && quiet) || now - startedAt >= LOAD_TIMEOUT_MS) {
+				watcher.disconnect();
+				resolve();
+			} else {
+				setTimeout(check, 40);
+			}
+		};
+		check();
+	});
+}
+
+/**
+ * Opens a guild of another account. To the user: the page fades out, the clicked
+ * guild shows a loader, and the new page fades in once it is loaded. The pages
+ * that the app shows in between (it passes through other guilds) stay hidden.
+ */
 function openGuild(account, guild) {
 	if (!state.internals || state.switching) return;
 	const token = `${account.accountKey}\n${guild.id}`;
+	const isCurrent = () => state.switching === token;
+	const root = document.documentElement;
 	state.switching = token;
+	state.switchStartedAt = performance.now();
+	root.dataset.fmgFade = token;
 	// While it changes account, the app shows its top notice bar for a fraction
 	// of a second, which pushes the whole window down and up again. If no bar was
 	// shown before the click, a bar is kept hidden until the app has settled.
-	const root = document.documentElement;
 	const bar = document.querySelector(NOTICE_BAR_SELECTOR);
 	if (!bar || bar.getBoundingClientRect().height === 0) root.dataset.fmgHoldBar = token;
 	render();
-	const done = () => {
-		if (state.switching !== token) return;
+	const startedAt = performance.now();
+	const finish = () => {
+		if (!isCurrent()) return;
+		// Remember how long a switch takes, to pace the next loader.
+		const elapsed = performance.now() - startedAt;
+		if (elapsed < SWITCH_TIMEOUT_MS) state.switchMs = Math.max(400, state.switchMs * 0.5 + elapsed * 0.5);
 		state.switching = null;
 		render();
+		if (root.dataset.fmgFade === token) delete root.dataset.fmgFade;
 		setTimeout(() => {
 			if (root.dataset.fmgHoldBar === token) delete root.dataset.fmgHoldBar;
 		}, BAR_SETTLE_MS);
 	};
-	// Never stay in the "moving" state if the app does not answer.
-	setTimeout(done, SWITCH_TIMEOUT_MS);
-	Promise.resolve()
+	// Never stay hidden if the app does not answer.
+	setTimeout(finish, SWITCH_TIMEOUT_MS);
+	new Promise((resolve) => setTimeout(resolve, FADE_MS))
 		.then(() => state.internals.switchToOtherAccount(account.accountKey, state.internals.routes.guildChannel(guild.id)))
 		.catch((error) => console.warn('[fluxer-multiguild] switch failed', error))
-		.finally(done);
+		.then(() => whenLoaded(guild.id, isCurrent))
+		.finally(finish);
 }
 
 function guildButton(account, guild) {
@@ -461,7 +508,7 @@ function render() {
 		};
 		const sorted = state.accounts.slice().sort((a, b) => rank(a) - rank(b));
 
-		const rows = Array.from(list.children).filter((row) => !row.classList.contains('fmg-host') && !row.classList.contains('fmg-frame'));
+		const rows = Array.from(list.children).filter((row) => !row.classList.contains('fmg-host') && !row.classList.contains('fmg-frame') && !row.classList.contains('fmg-loader'));
 		const nativeRows = rows.filter((row) => row.querySelector(NATIVE_GUILD_ROW_SELECTOR));
 		const bottomRow = rows.find((row) => row.querySelector(BOTTOM_ROW_SELECTOR)) ?? null;
 
@@ -524,8 +571,49 @@ function render() {
 		// The last group needs a smaller space under it when no app row follows.
 		const tail = afterNodes.length > 0 ? afterNodes[afterNodes.length - 1] : ownerAccount ? null : beforeNodes[beforeNodes.length - 1];
 		for (const node of [...beforeNodes, ...afterNodes]) node.classList.toggle('fmg-tail', node === tail);
+		// The clicked guild shows a loader (a circle with a pie that fills) while the
+		// app changes account. The loader is one element kept for the whole switch
+		// and laid over the guild: the guild buttons can be rebuilt during the
+		// switch, and a loader inside them would start again each time.
+		let target = null;
 		for (const button of list.querySelectorAll('.fmg-guild')) {
-			button.classList.toggle('fmg-pending', button.dataset.fmgKey === state.switching);
+			const pending = button.dataset.fmgKey === state.switching;
+			button.classList.toggle('fmg-pending', pending);
+			if (pending) target = button;
+		}
+		if (state.switching == null) {
+			clearInterval(state.loaderTimer);
+			state.loader?.remove();
+			state.loader = null;
+		} else {
+			if (!state.loader) {
+				const loader = document.createElement('span');
+				loader.className = 'fmg-loader';
+				loader.setAttribute('aria-hidden', 'true');
+				state.loader = loader;
+				// The pie is driven by a timer, not by a style animation: the app pauses
+				// style animations at times, and the pie must never stop or start again.
+				// It fills fast at first, then slower, and never quite reaches full.
+				const usual = state.switchMs;
+				const startedAt = state.switchStartedAt;
+				const draw = () => {
+					const part = 1 - Math.exp((-2.5 * (performance.now() - startedAt)) / usual);
+					loader.style.setProperty('--fmg-fill', `${(part * 352).toFixed(1)}deg`);
+				};
+				draw();
+				clearInterval(state.loaderTimer);
+				state.loaderTimer = setInterval(draw, 33);
+			}
+			const loader = state.loader;
+			if (loader.parentElement !== list) list.append(loader);
+			if (target) {
+				const box = target.getBoundingClientRect();
+				const origin = list.getBoundingClientRect();
+				const top = `${Math.round(box.top - origin.top + box.height / 2)}px`;
+				const left = `${Math.round(box.left - origin.left + box.width / 2)}px`;
+				if (loader.style.top !== top) loader.style.top = top;
+				if (loader.style.left !== left) loader.style.left = left;
+			}
 		}
 
 		let frame = list.querySelector(':scope > .fmg-frame');
@@ -573,7 +661,7 @@ const COLUMN_SELECTOR = '[data-flx^="app.guilds-layout.guild-list"]';
 function touchesColumn(mutation) {
 	const target = mutation.target;
 	if (!(target instanceof Element)) return false;
-	if (target.closest('.fmg-host, .fmg-frame')) return false;
+	if (target.closest('.fmg-host, .fmg-frame, .fmg-loader')) return false;
 	if (target.closest(COLUMN_SELECTOR)) return true;
 	for (const node of mutation.addedNodes) {
 		if (node instanceof Element && (node.matches(LIST_SELECTOR) || node.querySelector(LIST_SELECTOR))) return true;

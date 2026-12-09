@@ -154,3 +154,34 @@
 html[data-fmg-hold-bar] [data-flx='app.guilds-layout.nagbar-stack'] {
 	display: none !important;
 }
+
+/* Loader on the clicked guild while the app changes account: a circle, and
+ * inside it a pie that fills. The script sets --fmg-fill. */
+.fmg-guild.fmg-pending .fmg-icon {
+	filter: brightness(0.4);
+}
+.fmg-loader {
+	--fmg-fill: 0deg;
+	position: absolute;
+	z-index: 3;
+	box-sizing: border-box;
+	width: 1.625rem;
+	height: 1.625rem;
+	margin: -0.8125rem 0 0 -0.8125rem;
+	padding: 0.1875rem;
+	border: 0.125rem solid #fff;
+	border-radius: 50%;
+	background: conic-gradient(#fff var(--fmg-fill), transparent 0) content-box;
+	pointer-events: none;
+}
+
+/* Changing account from a group: the page fades out in 0.125 s, stays hidden
+ * while the app passes through its intermediate pages, and fades in once the
+ * clicked guild is loaded. */
+[data-flx='app.guilds-layout.content-container'] {
+	transition: opacity 125ms linear;
+}
+html[data-fmg-fade] [data-flx='app.guilds-layout.content-container'] {
+	opacity: 0;
+	pointer-events: none;
+}
