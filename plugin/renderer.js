@@ -25,6 +25,7 @@ const state = {
 	dragKey: null,
 	order: [],
 	settingsLoaded: false,
+	signature: null,
 	scheduled: false,
 	rendering: false,
 };
@@ -364,8 +365,31 @@ function render() {
 			activeHead = accountHead(activeAccount);
 			activeHead.classList.add('fmg-active-head');
 		}
-		top.replaceChildren(...before.map(section), ...(activeHead ? [activeHead] : []));
-		bottom.replaceChildren(...after.map(section));
+		// Rebuild the groups only when what they show has changed: the app changes
+		// its page all the time, and rebuilding on each change makes the column flicker.
+		const describe = (account) => [
+			account.accountKey,
+			mediaEndpoint(account.accountKey),
+			account.user.avatar,
+			account.guilds.map((guild) => {
+				const activity = state.activity.get(`${account.accountKey}\n${guild.id}`);
+				return [guild.id, guild.name, guild.icon, activity?.mentions ?? 0, Boolean(activity?.unread)];
+			}),
+		];
+		const signature = JSON.stringify([
+			before.map(describe),
+			showFrame && activeAccount ? describe({...activeAccount, guilds: []}) : null,
+			after.map(describe),
+			state.switching,
+			Boolean(state.internals),
+		]);
+		if (signature !== state.signature || !top.isConnected || !bottom.isConnected) {
+			state.signature = signature;
+			top.replaceChildren(...before.map(section), ...(activeHead ? [activeHead] : []));
+			bottom.replaceChildren(...after.map(section));
+		} else {
+			activeHead = top.querySelector('.fmg-active-head');
+		}
 		place(list, top, nativeRows[0] ?? bottomRow);
 		place(list, bottom, bottomRow);
 
@@ -384,8 +408,10 @@ function render() {
 				? activeHead.getBoundingClientRect().top - origin
 				: inner(nativeRows[0]).getBoundingClientRect().top - origin;
 			const bottomEdge = inner(nativeRows[nativeRows.length - 1]).getBoundingClientRect().bottom - origin;
-			frame.style.top = `${Math.round(topEdge)}px`;
-			frame.style.height = `${Math.round(bottomEdge - topEdge)}px`;
+			const frameTop = `${Math.round(topEdge)}px`;
+			const frameHeight = `${Math.round(bottomEdge - topEdge)}px`;
+			if (frame.style.top !== frameTop) frame.style.top = frameTop;
+			if (frame.style.height !== frameHeight) frame.style.height = frameHeight;
 		} else if (frame) {
 			frame.remove();
 		}
