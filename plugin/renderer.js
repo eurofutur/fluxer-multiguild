@@ -236,14 +236,22 @@ function image(url, fallbackText) {
 // --- Waiting screen shown in the empty page while the app changes account ---
 
 /**
- * Draws the waiting picture: a round badge in the Fluxer colour, a small kayak
- * with a paddler, and under it the river: two squares that stretch into rectangles. It is made of
- * separate elements (badge, waves, kayak, paddle) that only move or rotate, so
- * the browser animates them on its own thread, at the full frame rate.
+ * Draws the waiting scene. The Fluxer mark (two waves on a rounded square)
+ * appears; a little paddler in a kayak drops into it from above with a few
+ * splashes, then paddles to the left while the square widens, with moving
+ * waves, up to the width of the account picture.
+ *
+ * The widening shape is the overlap of two clipping boxes (one gives the left
+ * edge, one the right edge) that slide apart. Every part only moves, turns or
+ * fades, so the browser runs the whole scene on its own thread.
  */
-function kayakBadge() {
-	// The river: two squares that stretch into rectangles and back, in a loop.
-	const waves = '<span class="fmg-river"><i></i><i></i></span>';
+function waitingScene() {
+	const wave = (y) => {
+		let path = `M-11 ${y}`;
+		for (let x = -11; x < 250; x += 21.333) path += ' q5.333 -7.5 10.667 0 t10.666 0';
+		return `<path d="${path}"/>`;
+	};
+	const waves = `<svg class="fmg-waves" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 64"><g fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round">${wave(34)}${wave(47)}</g></svg>`;
 	// Kayak seen from the side, in two layers so that the paddle can turn on its
 	// own: the hull with the little paddler (head, body, arms), and the double paddle.
 	const frame = 'xmlns="http://www.w3.org/2000/svg" viewBox="-16 -15 32 22"';
@@ -260,13 +268,16 @@ function kayakBadge() {
 		'<ellipse cx="-10.6" cy="-9.3" rx="2.7" ry="1.5" fill="#fff" transform="rotate(24 -10.6 -9.3)"/>' +
 		'<ellipse cx="10.6" cy="0.3" rx="2.7" ry="1.5" fill="#fff" transform="rotate(24 10.6 0.3)"/>' +
 		'</svg>';
-	const kayak = `<span class="fmg-kayak">${boat}${paddle}</span>`;
-	return `<span class="fmg-badge-disc">${waves}</span>${kayak}`;
+	return (
+		`<span class="fmg-logo"><span class="fmg-clip-left"><span class="fmg-clip-right"><span class="fmg-water">${waves}</span></span></span></span>` +
+		`<span class="fmg-travel"><span class="fmg-drops"><i></i><i></i><i></i><i></i><i></i></span>` +
+		`<span class="fmg-drop"><span class="fmg-kayak">${boat}${paddle}</span></span></span>`
+	);
 }
 
-/** Builds the waiting screen: "Login", the account picture, the account name, the kayak badge. */
+/** Builds the waiting screen: "Login", the account picture, the account name, the waiting scene. */
 function showSplash(account) {
-	hideSplash(true);
+	hideSplash();
 	const content = document.querySelector(CONTENT_SELECTOR);
 	if (!content) return;
 	const box = content.getBoundingClientRect();
@@ -288,20 +299,17 @@ function showSplash(account) {
 	where.className = 'fmg-splash-host';
 	where.textContent = host;
 	const badge = document.createElement('div');
-	badge.className = 'fmg-kayak-badge';
-	badge.innerHTML = kayakBadge();
+	badge.className = 'fmg-scene';
+	badge.innerHTML = waitingScene();
 	splash.append(title, picture, label, where, badge);
 	document.body.append(splash);
 	state.splash = splash;
 }
 
-function hideSplash(now = false) {
-	const splash = state.splash;
-	if (!splash) return;
+/** Removes the waiting screen at once: the new page then fades in. */
+function hideSplash() {
+	state.splash?.remove();
 	state.splash = null;
-	if (now) return splash.remove();
-	splash.classList.add('fmg-splash-off');
-	setTimeout(() => splash.remove(), FADE_MS + 50);
 }
 
 /** Waits until the clicked guild is on screen and its page has stopped changing. */
