@@ -36,7 +36,7 @@
 .fmg-host[data-fmg='after'] {
 	margin-top: calc(var(--fmg-space) - var(--guild-list-item-gap, 0.375rem));
 }
-.fmg-host[data-fmg='after'] > .fmg-section:last-child {
+.fmg-section.fmg-tail {
 	margin-bottom: var(--guild-list-item-gap, 0.375rem);
 }
 .fmg-frame {
@@ -79,9 +79,6 @@
 .fmg-guild[disabled] {
 	cursor: default;
 	opacity: 0.7;
-}
-.fmg-guild.fmg-pending {
-	opacity: 0.45;
 }
 .fmg-icon {
 	display: flex;
@@ -143,4 +140,17 @@
 }
 .fmg-drop-after {
 	box-shadow: 0 3px 0 0 var(--brand-primary, #5865f2);
+}
+
+/* While the app passes from one account to another, its own guild rows are
+ * hidden: the plugin shows every account as a group during that time. */
+[data-fmg-moving] > :not(.fmg-host):has([data-guild-id]),
+[data-fmg-moving] > :not(.fmg-host):has([data-flx*='guild-folder-item']) {
+	display: none !important;
+}
+
+/* The app's top notice bar is kept hidden while the app changes account, when
+ * no bar was shown before: it would only flash and move the whole window. */
+html[data-fmg-hold-bar] [data-flx='app.guilds-layout.nagbar-stack'] {
+	display: none !important;
 }

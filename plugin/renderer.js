@@ -9,6 +9,10 @@ const LIST_SELECTOR = '[data-flx="app.guilds-layout.guild-list.guild-list-conten
 const BOTTOM_ROW_SELECTOR = '[data-flx^="app.sidebar-nav.discovery-button"], [data-flx^="app.sidebar-nav.add-guild-button"]';
 const NATIVE_GUILD_ROW_SELECTOR = '[data-guild-id], [data-flx*="guild-folder-item"]';
 const INTERNALS_DELAY_MS = 2000;
+const ORDER_SETTLE_MS = 1500;
+const SWITCH_TIMEOUT_MS = 8000;
+const BAR_SETTLE_MS = 700;
+const NOTICE_BAR_SELECTOR = '[data-flx="app.guilds-layout.nagbar-stack"]';
 const SOURCES = {
 	commands: 'fluxer_app/src/features/search/commands/QuickSwitcherCommands.tsx',
 	accounts: 'fluxer_app/src/features/auth/state/Accounts.ts',
@@ -25,11 +29,14 @@ const state = {
 	dragKey: null,
 	order: [],
 	settingsLoaded: false,
-	signature: null,
 	skipInternals: false,
 	listSeenAt: null,
 	scheduled: false,
-	rendering: false,
+	known: new Map(),
+	nativeOrder: new Map(),
+	orderCandidate: null,
+	elements: new Map(),
+	frame: null,
 };
 
 // --- App internals, resolved by source path through the app's own module map ---
@@ -209,15 +216,29 @@ function image(url, fallbackText) {
 
 function openGuild(account, guild) {
 	if (!state.internals || state.switching) return;
-	state.switching = `${account.accountKey}\n${guild.id}`;
-	schedule();
+	const token = `${account.accountKey}\n${guild.id}`;
+	state.switching = token;
+	// While it changes account, the app shows its top notice bar for a fraction
+	// of a second, which pushes the whole window down and up again. If no bar was
+	// shown before the click, a bar is kept hidden until the app has settled.
+	const root = document.documentElement;
+	const bar = document.querySelector(NOTICE_BAR_SELECTOR);
+	if (!bar || bar.getBoundingClientRect().height === 0) root.dataset.fmgHoldBar = token;
+	render();
+	const done = () => {
+		if (state.switching !== token) return;
+		state.switching = null;
+		render();
+		setTimeout(() => {
+			if (root.dataset.fmgHoldBar === token) delete root.dataset.fmgHoldBar;
+		}, BAR_SETTLE_MS);
+	};
+	// Never stay in the "moving" state if the app does not answer.
+	setTimeout(done, SWITCH_TIMEOUT_MS);
 	Promise.resolve()
 		.then(() => state.internals.switchToOtherAccount(account.accountKey, state.internals.routes.guildChannel(guild.id)))
 		.catch((error) => console.warn('[fluxer-multiguild] switch failed', error))
-		.finally(() => {
-			state.switching = null;
-			schedule();
-		});
+		.finally(done);
 }
 
 function guildButton(account, guild) {
@@ -225,7 +246,7 @@ function guildButton(account, guild) {
 	button.type = 'button';
 	button.className = 'fmg-guild';
 	const key = `${account.accountKey}\n${guild.id}`;
-	if (state.switching === key) button.classList.add('fmg-pending');
+	button.dataset.fmgKey = key;
 	if (state.internals) {
 		button.title = `${guild.name} — ${accountLabel(account)}`;
 		button.addEventListener('click', () => openGuild(account, guild));
@@ -234,7 +255,7 @@ function guildButton(account, guild) {
 		button.title = `${guild.name} — ${accountLabel(account)} (fluxer-multiguild: switching is unavailable in this Fluxer version)`;
 	}
 	button.setAttribute('aria-label', button.title);
-	button.append(image(mediaUrl(account.accountKey, 'icons', guild.id, guild.icon, 128), acronym(guild.name)));
+	button.append(image(guild.iconUrl ?? mediaUrl(account.accountKey, 'icons', guild.id, guild.icon, 128), acronym(guild.name)));
 	const activity = state.activity.get(key);
 	if (activity?.mentions > 0) {
 		const badge = document.createElement('span');
@@ -308,7 +329,7 @@ function section(account) {
 	const box = document.createElement('div');
 	box.className = 'fmg-section';
 	box.append(accountHead(account));
-	for (const guild of account.guilds) box.append(guildButton(account, guild));
+	for (const guild of guildsOf(account)) box.append(guildButton(account, guild));
 	dropTarget(box, account);
 	return box;
 }
@@ -332,6 +353,97 @@ function place(list, node, before) {
 	}
 }
 
+// --- Lazy update -------------------------------------------------------------
+// When the active account changes, the app empties its guild list and fills it
+// again. To avoid any flicker, the plugin never rebuilds what has not changed:
+// - every group element is kept and reused (its images are not loaded again);
+// - every account keeps its last known guild list, so its group stays filled
+//   while the app is between two accounts;
+// - the app's own rows are attributed to the account they belong to, not to the
+//   account the app says is active (the two differ for a moment).
+
+/**
+ * The guilds to show for an account: the cache, or else what was last seen.
+ * When the app has already shown this account's guilds itself, its order wins,
+ * so a group never changes order when it passes from the app's rows to the plugin's.
+ */
+function guildsOf(account) {
+	const guilds = account.guilds.length > 0 ? account.guilds : (state.known.get(account.accountKey) ?? []);
+	const seen = state.nativeOrder.get(account.accountKey);
+	if (!seen || !guilds.every((guild) => seen.includes(guild.id))) return guilds;
+	return guilds.slice().sort((a, b) => seen.indexOf(a.id) - seen.indexOf(b.id));
+}
+
+/** Reads the app's own guild rows (id, name, icon address). */
+function readNativeGuilds(nativeRows) {
+	const guilds = [];
+	for (const row of nativeRows) {
+		for (const node of row.querySelectorAll('[data-guild-id]')) {
+			const icon = node.querySelector('[data-flx$="guild-icon"]');
+			const match = /url\("?([^")]+)"?\)/.exec(icon?.style?.backgroundImage ?? '');
+			guilds.push({
+				id: node.getAttribute('data-guild-id'),
+				name: node.getAttribute('aria-label') || '?',
+				icon: null,
+				iconUrl: match ? match[1] : null,
+			});
+		}
+	}
+	return guilds;
+}
+
+/** The account the app's own rows belong to: the one that knows most of these guilds. */
+function nativeOwner(nativeGuilds, accounts, active) {
+	if (nativeGuilds.length === 0) return null;
+	let best = null;
+	let bestScore = 0;
+	for (const account of accounts) {
+		const ids = new Set(guildsOf(account).map((guild) => guild.id));
+		const score = nativeGuilds.filter((guild) => ids.has(guild.id)).length;
+		if (score > bestScore || (score === bestScore && score > 0 && account.accountKey === active)) {
+			best = account.accountKey;
+			bestScore = score;
+		}
+	}
+	return best ?? active;
+}
+
+/**
+ * Remembers the order of the app's own rows for an account, but only once this
+ * order has stayed the same for a moment: a temporary order is never kept.
+ */
+function rememberNativeOrder(owner, nativeGuilds) {
+	const text = owner == null ? null : `${owner}\n${nativeGuilds.map((guild) => guild.id).join(',')}`;
+	if (text == null) {
+		state.orderCandidate = null;
+		return;
+	}
+	const now = Date.now();
+	if (state.orderCandidate?.text !== text) {
+		state.orderCandidate = {text, since: now};
+		setTimeout(schedule, ORDER_SETTLE_MS + 50);
+		return;
+	}
+	if (now - state.orderCandidate.since >= ORDER_SETTLE_MS) {
+		state.nativeOrder.set(owner, nativeGuilds.map((guild) => guild.id));
+	}
+}
+
+/** Returns the kept element for this key, or builds it when its content changed. */
+function reuse(key, signature, build) {
+	const kept = state.elements.get(key);
+	if (kept && kept.signature === signature) return kept.node;
+	const node = build();
+	state.elements.set(key, {signature, node});
+	return node;
+}
+
+function setChildren(parent, nodes) {
+	const current = parent.children;
+	if (current.length === nodes.length && nodes.every((node, index) => current[index] === node)) return;
+	parent.replaceChildren(...nodes);
+}
+
 function render() {
 	state.scheduled = false;
 	if (state.dragKey) return;
@@ -339,7 +451,6 @@ function render() {
 	if (!list) return;
 	if (state.settingsLoaded && appIsLive(list)) ensureInternals();
 	else if (!state.internalsRequested) setTimeout(schedule, 1000);
-	state.rendering = true;
 	try {
 		const active = activeAccountKey();
 		const order = accountOrder();
@@ -349,67 +460,87 @@ function render() {
 			return index < 0 ? order.length : index;
 		};
 		const sorted = state.accounts.slice().sort((a, b) => rank(a) - rank(b));
-		const activeRank = active == null ? -1 : order.indexOf(active);
-		const others = sorted.filter((account) => account.accountKey !== active && account.guilds.length > 0);
-		const before = others.filter((account) => activeRank >= 0 && rank(account) < activeRank);
-		const after = others.filter((account) => !before.includes(account));
 
 		const rows = Array.from(list.children).filter((row) => !row.classList.contains('fmg-host') && !row.classList.contains('fmg-frame'));
 		const nativeRows = rows.filter((row) => row.querySelector(NATIVE_GUILD_ROW_SELECTOR));
 		const bottomRow = rows.find((row) => row.querySelector(BOTTOM_ROW_SELECTOR)) ?? null;
 
+		const nativeGuilds = readNativeGuilds(nativeRows);
+		const owner = nativeRows.length > 0 ? nativeOwner(nativeGuilds, sorted, active) : null;
+		// While the app passes from one account to another, it shows its rows in a
+		// temporary order. During that time the app's rows are hidden and every
+		// account, the active one included, is shown as a plugin group.
+		const moving = state.switching != null || (owner != null && active != null && owner !== active);
+		rememberNativeOrder(moving ? null : owner, nativeGuilds);
+		for (const account of sorted) {
+			if (account.accountKey === owner) {
+				if (!moving && account.guilds.length === 0 && nativeGuilds.length > 0) state.known.set(owner, nativeGuilds);
+			} else if (account.guilds.length > 0) {
+				state.known.set(account.accountKey, account.guilds);
+			}
+		}
+		const shownOwner = moving ? null : owner;
+		if (moving) list.dataset.fmgMoving = '';
+		else delete list.dataset.fmgMoving;
+
+		let groups = sorted.filter((account) => account.accountKey === shownOwner || guildsOf(account).length > 0);
+		if (groups.length < 2) groups = [];
+		const ownerIndex = groups.findIndex((account) => account.accountKey === shownOwner);
+		const before = ownerIndex < 0 ? groups : groups.slice(0, ownerIndex);
+		const after = ownerIndex < 0 ? [] : groups.slice(ownerIndex + 1);
+		const ownerAccount = ownerIndex < 0 ? null : groups[ownerIndex];
+
+		const ready = Boolean(state.internals);
+		const describe = (account) =>
+			JSON.stringify([
+				ready,
+				mediaEndpoint(account.accountKey),
+				account.user.avatar,
+				guildsOf(account).map((guild) => {
+					const activity = state.activity.get(`${account.accountKey}\n${guild.id}`);
+					return [guild.id, guild.name, guild.icon, guild.iconUrl, activity?.mentions ?? 0, Boolean(activity?.unread)];
+				}),
+			]);
+		const sectionOf = (account) => reuse(`section\n${account.accountKey}`, describe(account), () => section(account));
+		const beforeNodes = before.map(sectionOf);
+		const afterNodes = after.map(sectionOf);
+		let ownerHead = null;
+		if (ownerAccount) {
+			const signature = JSON.stringify([mediaEndpoint(ownerAccount.accountKey), ownerAccount.user.avatar]);
+			ownerHead = reuse(`head\n${ownerAccount.accountKey}`, signature, () => {
+				const head = accountHead(ownerAccount);
+				head.classList.add('fmg-active-head');
+				return head;
+			});
+		}
+
 		const top = host(list, 'before');
 		const bottom = host(list, 'after');
-		// The active account keeps its native rows; it only gets a head and a frame.
-		const activeAccount = sorted.find((account) => account.accountKey === active) ?? null;
-		const showFrame = nativeRows.length > 0 && others.length > 0;
-		let activeHead = null;
-		if (showFrame && activeAccount) {
-			activeHead = accountHead(activeAccount);
-			activeHead.classList.add('fmg-active-head');
-		}
-		// Rebuild the groups only when what they show has changed: the app changes
-		// its page all the time, and rebuilding on each change makes the column flicker.
-		const describe = (account) => [
-			account.accountKey,
-			mediaEndpoint(account.accountKey),
-			account.user.avatar,
-			account.guilds.map((guild) => {
-				const activity = state.activity.get(`${account.accountKey}\n${guild.id}`);
-				return [guild.id, guild.name, guild.icon, activity?.mentions ?? 0, Boolean(activity?.unread)];
-			}),
-		];
-		const signature = JSON.stringify([
-			before.map(describe),
-			showFrame && activeAccount ? describe({...activeAccount, guilds: []}) : null,
-			after.map(describe),
-			state.switching,
-			Boolean(state.internals),
-		]);
-		if (signature !== state.signature || !top.isConnected || !bottom.isConnected) {
-			state.signature = signature;
-			top.replaceChildren(...before.map(section), ...(activeHead ? [activeHead] : []));
-			bottom.replaceChildren(...after.map(section));
-		} else {
-			activeHead = top.querySelector('.fmg-active-head');
-		}
-		place(list, top, nativeRows[0] ?? bottomRow);
+		setChildren(top, ownerHead ? [...beforeNodes, ownerHead] : beforeNodes);
+		setChildren(bottom, afterNodes);
+		place(list, top, (ownerAccount ? nativeRows[0] : null) ?? bottomRow);
 		place(list, bottom, bottomRow);
 
+		// The last group needs a smaller space under it when no app row follows.
+		const tail = afterNodes.length > 0 ? afterNodes[afterNodes.length - 1] : ownerAccount ? null : beforeNodes[beforeNodes.length - 1];
+		for (const node of [...beforeNodes, ...afterNodes]) node.classList.toggle('fmg-tail', node === tail);
+		for (const button of list.querySelectorAll('.fmg-guild')) {
+			button.classList.toggle('fmg-pending', button.dataset.fmgKey === state.switching);
+		}
+
 		let frame = list.querySelector(':scope > .fmg-frame');
-		if (showFrame) {
+		if (ownerAccount && ownerHead) {
 			if (!frame) {
-				frame = document.createElement('div');
+				frame = state.frame ?? document.createElement('div');
 				frame.className = 'fmg-frame';
 				frame.setAttribute('aria-hidden', 'true');
+				state.frame = frame;
 				list.append(frame);
 			}
 			// Each native row already has its own vertical padding around the icon.
 			const inner = (row) => row.querySelector(NATIVE_GUILD_ROW_SELECTOR) ?? row;
 			const origin = list.getBoundingClientRect().top;
-			const topEdge = activeHead
-				? activeHead.getBoundingClientRect().top - origin
-				: inner(nativeRows[0]).getBoundingClientRect().top - origin;
+			const topEdge = ownerHead.getBoundingClientRect().top - origin;
 			const bottomEdge = inner(nativeRows[nativeRows.length - 1]).getBoundingClientRect().bottom - origin;
 			const frameTop = `${Math.round(topEdge)}px`;
 			const frameHeight = `${Math.round(bottomEdge - topEdge)}px`;
@@ -421,7 +552,8 @@ function render() {
 	} catch (error) {
 		console.warn('[fluxer-multiguild] render failed', error);
 	} finally {
-		state.rendering = false;
+		// Drop the records of the plugin's own changes, so they do not start another pass.
+		observer.takeRecords();
 	}
 }
 
@@ -434,14 +566,22 @@ function schedule() {
 
 // --- Wiring ---
 
-const observer = new MutationObserver((mutations) => {
-	if (state.rendering) return;
-	for (const mutation of mutations) {
-		const target = mutation.target;
-		if (target instanceof Element && target.closest('.fmg-host, .fmg-frame')) continue;
-		schedule();
-		return;
+// Mutation callbacks run before the next paint: rendering here, not on a timer,
+// means the user never sees the column between two states.
+// Only changes of the guild column matter; the rest of the page is ignored.
+const COLUMN_SELECTOR = '[data-flx^="app.guilds-layout.guild-list"]';
+function touchesColumn(mutation) {
+	const target = mutation.target;
+	if (!(target instanceof Element)) return false;
+	if (target.closest('.fmg-host, .fmg-frame')) return false;
+	if (target.closest(COLUMN_SELECTOR)) return true;
+	for (const node of mutation.addedNodes) {
+		if (node instanceof Element && (node.matches(LIST_SELECTOR) || node.querySelector(LIST_SELECTOR))) return true;
 	}
+	return false;
+}
+const observer = new MutationObserver((mutations) => {
+	if (mutations.some(touchesColumn)) render();
 });
 observer.observe(document.documentElement, {childList: true, subtree: true});
 new ResizeObserver(schedule).observe(document.documentElement);
