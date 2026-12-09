@@ -25,5 +25,5 @@ if [ -e "$SYSTEM_DIR" ] || [ -e "$HOOK" ]; then
 fi
 if [ -L "$PLUGIN_DIR" ]; then rm -f "$PLUGIN_DIR"; else rm -rf "$PLUGIN_DIR"; fi
 rm -rf "$STATE_HOME/fluxer-multiguild"
-rm -f "${XDG_CONFIG_HOME:-$HOME/.config}"/fluxer*/fluxer-multiguild.json
+rm -f "${XDG_CONFIG_HOME:-$HOME/.config}"/fluxer*/fluxer-multiguild.json "${XDG_CONFIG_HOME:-$HOME/.config}"/fluxer*/fluxer-multiguild.loading
 echo "fluxer-multiguild removed. Restart Fluxer."

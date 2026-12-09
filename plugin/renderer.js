@@ -26,6 +26,8 @@ const state = {
 	order: [],
 	settingsLoaded: false,
 	signature: null,
+	skipInternals: false,
+	listSeenAt: null,
 	scheduled: false,
 	rendering: false,
 };
@@ -335,7 +337,8 @@ function render() {
 	if (state.dragKey) return;
 	const list = document.querySelector(LIST_SELECTOR);
 	if (!list) return;
-	ensureInternals();
+	if (state.settingsLoaded && appIsLive(list)) ensureInternals();
+	else if (!state.internalsRequested) setTimeout(schedule, 1000);
 	state.rendering = true;
 	try {
 		const active = activeAccountKey();
@@ -443,16 +446,36 @@ const observer = new MutationObserver((mutations) => {
 observer.observe(document.documentElement, {childList: true, subtree: true});
 new ResizeObserver(schedule).observe(document.documentElement);
 
+const INTERNALS_PREFIX = '[fluxer-multiguild:internals] ';
+const LIVE_WAIT_MS = 30000;
+
+/** True when the app itself (React) has drawn the guild column, not a static boot frame. */
+function appIsLive(list) {
+	if (Object.keys(list).some((key) => key.startsWith('__react'))) return true;
+	state.listSeenAt ??= Date.now();
+	return Date.now() - state.listSeenAt > LIVE_WAIT_MS;
+}
+
 function ensureInternals() {
 	if (state.internalsRequested) return;
 	state.internalsRequested = true;
+	if (state.skipInternals) {
+		state.internalsError = 'skipped once: the previous start did not finish';
+		console.warn('[fluxer-multiguild] app internals skipped for this start; groups are read-only until the next start');
+		return;
+	}
 	setTimeout(() => {
+		// The main-process side notes that loading has begun. If the app does not
+		// survive it, the next start skips this step, so the app always starts.
+		console.debug(`${INTERNALS_PREFIX}start`);
 		loadInternals()
 			.then((internals) => {
+				console.debug(`${INTERNALS_PREFIX}done`);
 				state.internals = internals;
 				schedule();
 			})
 			.catch((error) => {
+				console.debug(`${INTERNALS_PREFIX}done`);
 				state.internalsError = String(error?.message ?? error);
 				console.warn('[fluxer-multiguild] app internals unavailable, sections are read-only:', state.internalsError);
 				schedule();
@@ -474,6 +497,7 @@ window.__fluxerMultiguild = {
 		if (!state.settingsLoaded && settings) {
 			state.settingsLoaded = true;
 			if (Array.isArray(settings.order)) state.order = settings.order.filter((key) => typeof key === 'string');
+			state.skipInternals = settings.skipInternals === true;
 		}
 		schedule();
 		refreshActivity();

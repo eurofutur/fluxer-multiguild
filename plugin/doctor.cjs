@@ -74,7 +74,7 @@ function checkProfile(dir) {
 		const sha = state?.committed?.fluxer_renderer;
 		const id = typeof sha === 'string' ? sha : sha?.sha256 ?? sha?.id;
 		const file = id && path.join(dir, 'modules', 'store', 'fluxer_renderer', id, 'module-map.json');
-		if (file && fs.existsSync(file)) checkModuleMap(file, 'downloaded interface');
+		if (file && fs.existsSync(file)) checkModuleMap(file, 'interface recorded in the profile');
 		else note('no downloaded interface found; the bundled one is used');
 	} catch {
 		note('no downloaded interface found; the bundled one is used');

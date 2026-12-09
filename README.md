@@ -61,16 +61,16 @@ Do not edit files of the Fluxer package by hand; `install.sh`, `uninstall.sh` an
 ## How it works
 
 1. **Shim.** `install.sh` moves the app archive `resources/app.asar` to `resources/fluxer-multiguild/app.asar` and puts a very small archive in its place (`shim/`). The shim loads the plugin from `~/.local/share/fluxer-multiguild/`, then starts the original app. If the plugin fails, the app starts as usual.
-2. **Pacman hook.** On Arch-based systems, a hook puts the shim back after each Fluxer package update. On other distributions, run `./install.sh` again after a Fluxer package update.
+2. **Pacman hook.** On Arch-based systems, a hook puts the shim back after each Fluxer package update. On other distributions, and for a Fluxer you installed in your own directory, run `./install.sh` again after a Fluxer update.
 3. **Data.** The desktop app already keeps the guild list of every background account in a local cache (`account-engine-cache.sqlite3` in the Fluxer profile). The plugin opens this file read-only.
 4. **Display.** The plugin adds its groups to the guild column. It finds the column through the `data-flx` attributes that Fluxer publishes for themes.
 5. **Order.** The app page has no web storage, so the page sends the order of the groups to the main-process side of the plugin, which writes it to the profile directory.
-6. **Click.** The plugin calls the app's own "switch to another account and open this page" function. It finds this function by source path through the `module-map.json` file that ships with each Fluxer build, so it follows the daily interface updates.
+6. **Click.** Once the app has fully started, the plugin calls the app's own "switch to another account and open this page" function. It finds this function by source path through the `module-map.json` file that ships with each Fluxer build, so it follows the daily interface updates.
 
 ## Privacy and safety
 
 - No network request of its own, no telemetry, no remote code, no automatic update. Guild icons load from your instances exactly as Fluxer loads them.
-- The plugin never reads or stores account tokens. It does not open the account store.
+- The plugin never reads, stores or sends account tokens. From the app's in-memory account list it reads only the active account, the account order and each instance's media address (to load icons).
 - The plugin runs inside Fluxer with the same rights as Fluxer. Read the code before you install it: `plugin/` is four short files.
 - The order of the groups is saved in `fluxer-multiguild.json` in the Fluxer profile directory (`~/.config/fluxer*/`).
 - Logs: `~/.local/state/fluxer-multiguild/`. They contain no account data.
@@ -79,7 +79,8 @@ Do not edit files of the Fluxer package by hand; `install.sh`, `uninstall.sh` an
 
 - **No groups appear.** Run `./doctor.sh`. You need at least two signed-in accounts. Restart Fluxer completely after the install.
 - **Groups appear but clicking does nothing.** A Fluxer update moved an internal function. `./doctor.sh` reports it. Update the plugin (`git pull && ./install.sh`) or open an issue.
-- **Fluxer does not start.** Start it once with `FLUXER_MULTIGUILD=0 fluxer`. If that works, run `./uninstall.sh` and open an issue.
+- **Fluxer shows "Failed to start".** Do not press Reset. Quit Fluxer and start it again: the plugin detects the failed start and skips its risky step once. If it happens again, start with `FLUXER_MULTIGUILD=0 fluxer`, run `./uninstall.sh` and open an issue.
+- **Fluxer does not start at all.** Start it once with `FLUXER_MULTIGUILD=0 fluxer`. If that works, run `./uninstall.sh` and open an issue.
 - **After a Fluxer package update on a system without pacman**, run `./install.sh` again.
 
 ## Development
