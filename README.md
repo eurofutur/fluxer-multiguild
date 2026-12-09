@@ -27,37 +27,6 @@ cd fluxer-multiguild
 
 Then quit Fluxer completely (tray icon > Quit) and start it again.
 
-You need Linux, the Fluxer desktop app (Stable and/or Canary), `bash`, and `sudo` when Fluxer is installed system-wide.
-
-The installer finds your Fluxer installs and shows a menu:
-
-| Key | Action |
-|---|---|
-| Up / Down | Move |
-| Space | Select or unselect |
-| `a` | Select all |
-| Enter | Confirm |
-| `q` | Cancel |
-
-- An install that you unselect gets its original app back.
-- The menu shows the app icons when the terminal can show pictures (kitty, Ghostty, Konsole, WezTerm). `FLUXER_MULTIGUILD_IMAGES=none` turns them off.
-- For another location, pass the directory that contains `resources/`: `./install.sh /path/to/fluxer`
-
-**With an AI agent:** say "install the plugin on my Fluxer" and give it this repository. Its instructions are in [`skills/fluxer-multiguild/SKILL.md`](skills/fluxer-multiguild/SKILL.md). To have the skill in every Claude Code session, copy that directory to `~/.claude/skills/`.
-
-## Commands
-
-| Task | Command |
-|---|---|
-| Update the plugin | `git pull && ./install.sh` |
-| Preview an install, change nothing | `./install.sh --dry-run` |
-| Install everywhere, no menu | `./install.sh --all` |
-| Check the installation | `./doctor.sh` |
-| Turn it off for one launch | `FLUXER_MULTIGUILD=0 fluxer` |
-| Remove everything | `./uninstall.sh` |
-
-`./uninstall.sh` restores the original app file and deletes every file the plugin installed.
-
 ## Privacy and safety
 
 - No network request of its own, no telemetry, no remote code, no automatic update. Guild icons load from your instances exactly as Fluxer loads them.
@@ -65,22 +34,6 @@ The installer finds your Fluxer installs and shows a menu:
 - The plugin runs inside Fluxer with the same rights as Fluxer. Read the code before you install it: `plugin/` is four short files.
 - The order of the groups is saved in `fluxer-multiguild.json` in the Fluxer profile directory (`~/.config/fluxer*/`).
 - Logs are in `~/.local/state/fluxer-multiguild/`. They contain no account data.
-
-## Problems
-
-| Symptom | What to do |
-|---|---|
-| No groups appear | Run `./doctor.sh`. You need at least two signed-in accounts. Restart Fluxer completely after the install. |
-| Clicking a guild does nothing | A Fluxer update moved an internal function; `./doctor.sh` reports it. Update the plugin or open an issue. |
-| Fluxer shows "Failed to start" | Do not press Reset. Quit Fluxer and start it again: the plugin skips its risky step once. If it happens again, see the next line. |
-| Fluxer does not start | Start it with `FLUXER_MULTIGUILD=0 fluxer`. If that works, run `./uninstall.sh` and open an issue. |
-| Groups are gone after a Fluxer update, on a system without pacman | Run `./install.sh` again. |
-
-## Limits
-
-- Linux only.
-- No context menu and no drag and drop on the guilds of the other accounts.
-- The folders of the other accounts are shown flat.
 
 <details>
 <summary><b>How it works</b></summary>
