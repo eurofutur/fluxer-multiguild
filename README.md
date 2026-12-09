@@ -15,19 +15,7 @@
   <sub>Three accounts, three framed groups.</sub>
 </p>
 
-Fluxer keeps several accounts signed in, on the official instance and on self-hosted ones. But it shows the guilds of one account at a time. This plugin shows them all.
-
-## Why you want it
-
-- **Every guild, always visible.** One framed group per account, with the account avatar on top.
-- **One click.** Click a guild of another account: Fluxer switches account and opens it.
-- **No flicker.** Groups keep their position and their order. The page fades during the switch, with a small waiting animation.
-- **Your order.** Drag a group by its avatar. The order is remembered.
-- **Nothing missed.** Mentions and unread marks of the other accounts show on their guilds.
-- **Fluxer stays official.** The app keeps updating normally. The plugin stays in place.
-- **Private.** No network request, no telemetry, no token access.
-
-A guild that two of your accounts have joined appears twice, once per account.
+Fluxer keeps several accounts signed in, on the official instance and on self-hosted ones. But it shows the guilds of one account at a time. The plugin only shows them. *Not a single other network request is made.*
 
 ## Install
 
