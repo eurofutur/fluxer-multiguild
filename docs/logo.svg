@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -30 140 98" width="560" height="392" role="img" aria-label="fluxer-multiguild">
+  <!-- The waiting scene of the plugin: a paddler drops into the waves, which widen. Loops every 4.8s. -->
+  <defs>
+    <clipPath id="shape">
+      <rect x="34" y="0" width="64" height="64" rx="18">
+        <animate attributeName="x" dur="4.8s" repeatCount="indefinite" values="34;34;0;0" keyTimes="0;0.1042;0.2917;1" calcMode="spline" keySplines="0 0 1 1;.45 0 .55 1;0 0 1 1"/>
+        <animate attributeName="width" dur="4.8s" repeatCount="indefinite" values="64;64;132;132" keyTimes="0;0.1042;0.2917;1" calcMode="spline" keySplines="0 0 1 1;.45 0 .55 1;0 0 1 1"/>
+      </rect>
+    </clipPath>
+  </defs>
+  <g>
+    <animate attributeName="opacity" dur="4.8s" repeatCount="indefinite" values="0;1;1;0" keyTimes="0;0.03;0.94;1"/>
+    <g clip-path="url(#shape)">
+      <rect x="0" y="0" width="132" height="64" fill="#4641d9"/>
+      <g fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round">
+        <animateTransform attributeName="transform" type="translate" dur="1.2s" repeatCount="indefinite" values="0 0;21.333 0"/>
+        <path d="M-43 34 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0"/><path d="M-43 47 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0 q5.333 -7.5 10.667 0 t10.666 0"/>
+      </g>
+    </g>
+    <g>
+      <circle cx="66" cy="33" r="2" fill="#fff" opacity="0">
+        <animate attributeName="opacity" dur="4.8s" repeatCount="indefinite" values="0;0;1;0;0" keyTimes="0;0.0833;0.0834;0.1875;1"/>
+        <animateTransform attributeName="transform" type="translate" dur="4.8s" repeatCount="indefinite" values="0 0;0 0;-19.2 -11.2;-19.2 -11.2" keyTimes="0;0.0833;0.1875;1" calcMode="spline" keySplines="0 0 1 1;.2 .7 .4 1;0 0 1 1"/>
+      </circle>
+      <circle cx="66" cy="33" r="2" fill="#fff" opacity="0">
+        <animate attributeName="opacity" dur="4.8s" repeatCount="indefinite" values="0;0;1;0;0" keyTimes="0;0.0833;0.0834;0.1875;1"/>
+        <animateTransform attributeName="transform" type="translate" dur="4.8s" repeatCount="indefinite" values="0 0;0 0;-9.6 -18.4;-9.6 -18.4" keyTimes="0;0.0833;0.1875;1" calcMode="spline" keySplines="0 0 1 1;.2 .7 .4 1;0 0 1 1"/>
+      </circle>
+      <circle cx="66" cy="33" r="2" fill="#fff" opacity="0">
+        <animate attributeName="opacity" dur="4.8s" repeatCount="indefinite" values="0;0;1;0;0" keyTimes="0;0.0833;0.0834;0.1875;1"/>
+        <animateTransform attributeName="transform" type="translate" dur="4.8s" repeatCount="indefinite" values="0 0;0 0;1.6 -20.8;1.6 -20.8" keyTimes="0;0.0833;0.1875;1" calcMode="spline" keySplines="0 0 1 1;.2 .7 .4 1;0 0 1 1"/>
+      </circle>
+      <circle cx="66" cy="33" r="2" fill="#fff" opacity="0">
+        <animate attributeName="opacity" dur="4.8s" repeatCount="indefinite" values="0;0;1;0;0" keyTimes="0;0.0833;0.0834;0.1875;1"/>
+        <animateTransform attributeName="transform" type="translate" dur="4.8s" repeatCount="indefinite" values="0 0;0 0;11.2 -17.6;11.2 -17.6" keyTimes="0;0.0833;0.1875;1" calcMode="spline" keySplines="0 0 1 1;.2 .7 .4 1;0 0 1 1"/>
+      </circle>
+      <circle cx="66" cy="33" r="2" fill="#fff" opacity="0">
+        <animate attributeName="opacity" dur="4.8s" repeatCount="indefinite" values="0;0;1;0;0" keyTimes="0;0.0833;0.0834;0.1875;1"/>
+        <animateTransform attributeName="transform" type="translate" dur="4.8s" repeatCount="indefinite" values="0 0;0 0;20 -10.4;20 -10.4" keyTimes="0;0.0833;0.1875;1" calcMode="spline" keySplines="0 0 1 1;.2 .7 .4 1;0 0 1 1"/>
+      </circle>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="4.8s" repeatCount="indefinite" values="0;0;1;1" keyTimes="0;0.0208;0.05;1"/>
+      <animateTransform attributeName="transform" type="translate" dur="4.8s" repeatCount="indefinite" values="66 -20;66 -20;66 32.5;66 28;66 28" keyTimes="0;0.0208;0.0771;0.0958;1" calcMode="spline" keySplines="0 0 1 1;.5 0 1 .7;.2 .6 .4 1;0 0 1 1"/>
+      <g>
+        <animateTransform attributeName="transform" type="rotate" dur="2.4s" repeatCount="indefinite" values="-5 0 2.6;5 0 2.6;-5 0 2.6" keyTimes="0;0.5;1" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1"/>
+        <path d="M-14 0 C-7 5.5 7 5.5 14 0 C7 1.6 -7 1.6 -14 0 Z" fill="#fff" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/>
+        <g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M0 0.6 L0.8 -6"/><path d="M0.8 -5.6 L-3 -5 M0.8 -5.6 L3.6 -3.6"/></g>
+        <circle cx="1.2" cy="-9.6" r="2.7" fill="#fff"/>
+        <g>
+          <animateTransform attributeName="transform" type="rotate" dur="0.8s" repeatCount="indefinite" values="-52 0 -4.5;-4 0 -4.5;-52 0 -4.5" keyTimes="0;0.5;1" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1"/>
+          <path d="M-10 -9 L10 0" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>
+          <ellipse cx="-10.6" cy="-9.3" rx="2.7" ry="1.5" fill="#fff" transform="rotate(24 -10.6 -9.3)"/>
+          <ellipse cx="10.6" cy="0.3" rx="2.7" ry="1.5" fill="#fff" transform="rotate(24 10.6 0.3)"/>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>
