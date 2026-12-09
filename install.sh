@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # fluxer-multiguild installer. Unofficial, not affiliated with Fluxer.
-# Usage: ./install.sh [FLUXER_DIR...]
+# Usage: ./install.sh [--all] [FLUXER_DIR...]
 #   FLUXER_DIR: a Fluxer install directory (the one that contains "resources/").
-#   Without arguments, the usual Linux locations are searched.
+#   Without directories, the usual Linux locations are searched.
+#   In a terminal, a menu lets you choose among the installs found
+#   (Up/Down: move, Space: select, Enter: confirm). --all skips the menu.
+#   Without a terminal (script, AI agent), every install found is used.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
@@ -20,8 +23,10 @@ if [ "${1:-}" = "--system" ]; then
 	shift
 	[ "$(id -u)" -eq 0 ] || fail "--system must run as root."
 	install -d -m 0755 "$SYSTEM_DIR"
-	install -m 0644 "$HERE/shim/app.asar" "$SYSTEM_DIR/app.asar"
 	install -m 0755 "$HERE/system/apply.sh" "$SYSTEM_DIR/apply.sh"
+	# An install that was chosen before and is not chosen now gets its original app back.
+	if [ -f "$SYSTEM_DIR/dirs.list" ]; then "$SYSTEM_DIR/apply.sh" --remove >/dev/null; fi
+	install -m 0644 "$HERE/shim/app.asar" "$SYSTEM_DIR/app.asar"
 	printf '%s\n' "$@" >"$SYSTEM_DIR/dirs.list"
 	"$SYSTEM_DIR/apply.sh"
 	if command -v pacman >/dev/null 2>&1; then
@@ -42,15 +47,82 @@ fi
 [ "$(id -u)" -ne 0 ] || fail "run ./install.sh as your normal user; it asks for sudo itself."
 
 # 1. Find the Fluxer installs.
-dirs=()
-if [ "$#" -gt 0 ]; then candidates=("$@"); else candidates=("${DEFAULT_DIRS[@]}"); fi
+choose_all=0
+args=()
+for arg in "$@"; do
+	if [ "$arg" = "--all" ]; then choose_all=1; else args+=("$arg"); fi
+done
+found=()
+if [ "${#args[@]}" -gt 0 ]; then candidates=("${args[@]}"); else candidates=("${DEFAULT_DIRS[@]}"); fi
 for dir in "${candidates[@]}"; do
 	dir="$(readlink -f "$dir" 2>/dev/null || true)"
 	[ -n "$dir" ] || continue
-	if [ -f "$dir/resources/app.asar" ]; then dirs+=("$dir"); fi
+	if [ -f "$dir/resources/app.asar" ]; then found+=("$dir"); fi
 done
-[ "${#dirs[@]}" -gt 0 ] || fail "no Fluxer install found. Pass its directory: ./install.sh /path/to/fluxer"
-say "Fluxer installs found:"
+[ "${#found[@]}" -gt 0 ] || fail "no Fluxer install found. Pass its directory: ./install.sh /path/to/fluxer"
+
+has_shim() {
+	[ "$(stat -c %s "$1/resources/app.asar")" -lt 262144 ] && grep -aq "fluxer-multiguild-shim" "$1/resources/app.asar"
+}
+
+# Menu: Up/Down (or k/j) to move, Space to select, a for all, Enter to confirm, q to cancel.
+# Reads the keyboard from the terminal and fills the "dirs" array.
+choose_dirs() {
+	local count="${#found[@]}" cursor=0 key rest i mark pointer note
+	local -a picked=()
+	for i in "${!found[@]}"; do picked[i]=1; done
+	exec 3<>/dev/tty
+	printf 'Choose where to install the plugin.\n  Up/Down: move   Space: select   a: all   Enter: confirm   q: cancel\n' >&3
+	printf '\033[?25l' >&3
+	trap 'printf "\033[?25h" >/dev/tty' EXIT
+	while :; do
+		for i in "${!found[@]}"; do
+			if [ "${picked[i]}" -eq 1 ]; then mark='x'; else mark=' '; fi
+			if [ "$i" -eq "$cursor" ]; then pointer='>'; else pointer=' '; fi
+			if has_shim "${found[i]}"; then note='  (plugin already installed)'; else note=''; fi
+			printf '\r\033[K %s [%s] %s%s\n' "$pointer" "$mark" "${found[i]}" "$note" >&3
+		done
+		IFS= read -rsn1 key <&3 || key='q'
+		case "$key" in
+			$'\033')
+				rest=''
+				IFS= read -rsn2 -t 0.2 rest <&3 || true
+				case "$rest" in
+					'[A' | 'OA') cursor=$(((cursor + count - 1) % count)) ;;
+					'[B' | 'OB') cursor=$(((cursor + 1) % count)) ;;
+				esac
+				;;
+			k) cursor=$(((cursor + count - 1) % count)) ;;
+			j) cursor=$(((cursor + 1) % count)) ;;
+			' ') picked[cursor]=$((1 - picked[cursor])) ;;
+			a) for i in "${!found[@]}"; do picked[i]=1; done ;;
+			'') break ;;
+			q)
+				printf '\033[?25h' >&3
+				say "Cancelled. Nothing was changed."
+				exit 0
+				;;
+		esac
+		printf '\033[%dA' "$count" >&3
+	done
+	printf '\033[?25h' >&3
+	trap - EXIT
+	exec 3>&-
+	dirs=()
+	for i in "${!found[@]}"; do
+		if [ "${picked[i]}" -eq 1 ]; then dirs+=("${found[i]}"); fi
+	done
+}
+
+dirs=("${found[@]}")
+if [ "$choose_all" -eq 0 ] && [ -t 0 ] && [ -t 1 ]; then
+	choose_dirs
+	if [ "${#dirs[@]}" -eq 0 ]; then
+		say "Nothing selected. Nothing was changed. To remove the plugin, run ./uninstall.sh"
+		exit 0
+	fi
+fi
+say "Installing for:"
 printf '  %s\n' "${dirs[@]}"
 
 # 2. User part: the plugin itself (no root).
@@ -73,8 +145,9 @@ if [ "$need_root" -eq 0 ]; then
 	# Installs you own (not from a system package): no root and no package hook.
 	SYSTEM_DIR="$DATA_HOME/fluxer-multiguild/system"
 	install -d -m 0755 "$SYSTEM_DIR"
-	install -m 0644 "$HERE/shim/app.asar" "$SYSTEM_DIR/app.asar"
 	install -m 0755 "$HERE/system/apply.sh" "$SYSTEM_DIR/apply.sh"
+	if [ -f "$SYSTEM_DIR/dirs.list" ]; then "$SYSTEM_DIR/apply.sh" --remove >/dev/null; fi
+	install -m 0644 "$HERE/shim/app.asar" "$SYSTEM_DIR/app.asar"
 	printf '%s\n' "${dirs[@]}" >"$SYSTEM_DIR/dirs.list"
 	"$SYSTEM_DIR/apply.sh"
 	say "No package hook for this kind of install: after a Fluxer update, run ./install.sh again."
