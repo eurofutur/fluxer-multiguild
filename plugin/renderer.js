@@ -13,6 +13,7 @@ const ORDER_SETTLE_MS = 1500;
 const SWITCH_TIMEOUT_MS = 8000;
 const BAR_SETTLE_MS = 700;
 const FADE_MS = 125;
+const LOADER_STRETCH = 2.2;
 const LOAD_QUIET_MS = 200;
 const LOAD_TIMEOUT_MS = 4000;
 const CONTENT_SELECTOR = '[data-flx="app.guilds-layout.content-container"]';
@@ -42,7 +43,7 @@ const state = {
 	switchMs: 1200,
 	switchStartedAt: 0,
 	loader: null,
-	loaderTimer: null,
+	splash: null,
 	elements: new Map(),
 	frame: null,
 };
@@ -149,6 +150,19 @@ function mediaEndpoint(accountKey) {
 	}
 }
 
+/** The instance name as the app shows it (its web address), or else the address in the account key. */
+function instanceHost(accountKey) {
+	try {
+		const web = state.internals?.accounts?.getAccount(accountKey)?.instance?.webAppEndpoint;
+		if (typeof web === 'string' && web) return new URL(web).host;
+	} catch {}
+	try {
+		return new URL(accountKey.split('::')[0]).host;
+	} catch {
+		return '';
+	}
+}
+
 function mediaUrl(accountKey, kind, id, hash, size) {
 	const endpoint = mediaEndpoint(accountKey);
 	if (!endpoint || !id || !hash) return null;
@@ -194,10 +208,7 @@ function acronym(name) {
 
 function accountLabel(account) {
 	const name = account.user.globalName || account.user.username || '?';
-	let host = '';
-	try {
-		host = new URL(account.accountKey.split('::')[0]).host;
-	} catch {}
+	const host = instanceHost(account.accountKey);
 	return host ? `${name} · ${host}` : name;
 }
 
@@ -220,6 +231,90 @@ function image(url, fallbackText) {
 	img.src = url;
 	holder.append(img);
 	return holder;
+}
+
+// --- Waiting screen shown in the empty page while the app changes account ---
+
+const RUNNER_FRAMES = 12;
+const RUNNER_SIZE = 48;
+
+/**
+ * Draws the run cycle of a stick figure (pictogram style) as one picture strip:
+ * RUNNER_FRAMES frames side by side. The style sheet shows one frame at a time,
+ * 15 frames per second.
+ */
+function runnerStrip() {
+	const rad = (degrees) => (degrees * Math.PI) / 180;
+	// A point at a distance from another point; the angle is measured from "straight down", positive forward.
+	const from = (point, degrees, length) => [point[0] + Math.sin(rad(degrees)) * length, point[1] + Math.cos(rad(degrees)) * length];
+	const line = (a, b) => `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+	let content = '';
+	for (let frame = 0; frame < RUNNER_FRAMES; frame++) {
+		const phase = (2 * Math.PI * frame) / RUNNER_FRAMES;
+		const bounce = -1.6 * Math.abs(Math.sin(phase));
+		const hip = [22, 27 + bounce];
+		const neck = from(hip, 180 - 14, 13);
+		const head = from(neck, 180 - 14, 5.2);
+		const paths = [line(hip, neck)];
+		for (const side of [0, Math.PI]) {
+			const swing = Math.sin(phase + side);
+			const lift = Math.cos(phase + side);
+			// Leg: the thigh swings; the knee bends more while the leg comes forward.
+			const knee = from(hip, 42 * swing, 9);
+			const foot = from(knee, 42 * swing - (28 + 50 * Math.max(0, lift)), 9.5);
+			paths.push(line(hip, knee), line(knee, foot));
+			// Arm: opposite to the leg of the same side, elbow bent forward.
+			const elbow = from(neck, -38 * swing, 6.5);
+			const hand = from(elbow, -38 * swing + 75, 6);
+			paths.push(line(neck, elbow), line(elbow, hand));
+		}
+		content += `<g transform="translate(${frame * RUNNER_SIZE} 0)"><circle cx="${head[0].toFixed(1)}" cy="${head[1].toFixed(1)}" r="4.2" fill="currentColor"/><path d="${paths.join('')}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+	}
+	const width = RUNNER_FRAMES * RUNNER_SIZE;
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${RUNNER_SIZE}" viewBox="0 0 ${width} ${RUNNER_SIZE}">${content}</svg>`;
+}
+
+/** Builds the waiting screen: "Login", the account picture, the account name, a running figure. */
+function showSplash(account) {
+	hideSplash(true);
+	const content = document.querySelector(CONTENT_SELECTOR);
+	if (!content) return;
+	const box = content.getBoundingClientRect();
+	const splash = document.createElement('div');
+	splash.className = 'fmg-splash';
+	splash.setAttribute('role', 'status');
+	Object.assign(splash.style, {left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`});
+	const name = account.user.globalName || account.user.username || '?';
+	const host = instanceHost(account.accountKey);
+	const title = document.createElement('div');
+	title.className = 'fmg-splash-title';
+	title.textContent = 'Login';
+	const picture = image(mediaUrl(account.accountKey, 'avatars', account.user.id, account.user.avatar, 256), acronym(name).slice(0, 2));
+	picture.className = picture.className.replace('fmg-icon', 'fmg-splash-picture');
+	const label = document.createElement('div');
+	label.className = 'fmg-splash-name';
+	label.textContent = name;
+	const where = document.createElement('div');
+	where.className = 'fmg-splash-host';
+	where.textContent = host;
+	const runner = document.createElement('div');
+	runner.className = 'fmg-runner';
+	runner.style.setProperty('--fmg-frames', String(RUNNER_FRAMES));
+	runner.innerHTML = runnerStrip();
+	splash.append(title, picture, label, where, runner);
+	document.body.append(splash);
+	state.splash = splash;
+	// Shown once the page has faded out.
+	setTimeout(() => splash.classList.add('fmg-splash-on'), FADE_MS);
+}
+
+function hideSplash(now = false) {
+	const splash = state.splash;
+	if (!splash) return;
+	state.splash = null;
+	if (now) return splash.remove();
+	splash.classList.remove('fmg-splash-on');
+	setTimeout(() => splash.remove(), FADE_MS + 50);
 }
 
 /** Waits until the clicked guild is on screen and its page has stopped changing. */
@@ -265,6 +360,7 @@ function openGuild(account, guild) {
 	// shown before the click, a bar is kept hidden until the app has settled.
 	const bar = document.querySelector(NOTICE_BAR_SELECTOR);
 	if (!bar || bar.getBoundingClientRect().height === 0) root.dataset.fmgHoldBar = token;
+	showSplash(account);
 	render();
 	const startedAt = performance.now();
 	const finish = () => {
@@ -275,6 +371,7 @@ function openGuild(account, guild) {
 		state.switching = null;
 		render();
 		if (root.dataset.fmgFade === token) delete root.dataset.fmgFade;
+		hideSplash();
 		setTimeout(() => {
 			if (root.dataset.fmgHoldBar === token) delete root.dataset.fmgHoldBar;
 		}, BAR_SETTLE_MS);
@@ -582,30 +679,28 @@ function render() {
 			if (pending) target = button;
 		}
 		if (state.switching == null) {
-			clearInterval(state.loaderTimer);
 			state.loader?.remove();
 			state.loader = null;
 		} else {
 			if (!state.loader) {
+				// The pie is made of two half discs that only rotate. The browser runs
+				// rotations on its own thread, so the pie stays fluid while the app is
+				// busy changing account (anything driven by a script would stutter).
 				const loader = document.createElement('span');
 				loader.className = 'fmg-loader';
 				loader.setAttribute('aria-hidden', 'true');
+				loader.innerHTML =
+					'<span class="fmg-pie"><span class="fmg-half fmg-half-right"><i></i></span><span class="fmg-half fmg-half-left"><i></i></span></span>';
+				// The pie fills fast, then slower, over about twice the usual switch time.
+				loader.style.setProperty('--fmg-duration', `${Math.round(state.switchMs * LOADER_STRETCH)}ms`);
 				state.loader = loader;
-				// The pie is driven by a timer, not by a style animation: the app pauses
-				// style animations at times, and the pie must never stop or start again.
-				// It fills fast at first, then slower, and never quite reaches full.
-				const usual = state.switchMs;
-				const startedAt = state.switchStartedAt;
-				const draw = () => {
-					const part = 1 - Math.exp((-2.5 * (performance.now() - startedAt)) / usual);
-					loader.style.setProperty('--fmg-fill', `${(part * 352).toFixed(1)}deg`);
-				};
-				draw();
-				clearInterval(state.loaderTimer);
-				state.loaderTimer = setInterval(draw, 33);
 			}
 			const loader = state.loader;
-			if (loader.parentElement !== list) list.append(loader);
+			if (loader.parentElement !== list) {
+				// Attached again (the app replaced its list): continue from where it was.
+				loader.style.setProperty('--fmg-delay', `-${Math.round(performance.now() - state.switchStartedAt)}ms`);
+				list.append(loader);
+			}
 			if (target) {
 				const box = target.getBoundingClientRect();
 				const origin = list.getBoundingClientRect();
