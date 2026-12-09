@@ -235,46 +235,36 @@ function image(url, fallbackText) {
 
 // --- Waiting screen shown in the empty page while the app changes account ---
 
-const RUNNER_FRAMES = 12;
-const RUNNER_SIZE = 48;
-
 /**
- * Draws the run cycle of a stick figure (pictogram style) as one picture strip:
- * RUNNER_FRAMES frames side by side. The style sheet shows one frame at a time,
- * 15 frames per second.
+ * Draws the waiting picture: a round badge in the Fluxer colour, a small kayak
+ * with a paddler, and under it the river: two squares that stretch into rectangles. It is made of
+ * separate elements (badge, waves, kayak, paddle) that only move or rotate, so
+ * the browser animates them on its own thread, at the full frame rate.
  */
-function runnerStrip() {
-	const rad = (degrees) => (degrees * Math.PI) / 180;
-	// A point at a distance from another point; the angle is measured from "straight down", positive forward.
-	const from = (point, degrees, length) => [point[0] + Math.sin(rad(degrees)) * length, point[1] + Math.cos(rad(degrees)) * length];
-	const line = (a, b) => `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
-	let content = '';
-	for (let frame = 0; frame < RUNNER_FRAMES; frame++) {
-		const phase = (2 * Math.PI * frame) / RUNNER_FRAMES;
-		const bounce = -1.6 * Math.abs(Math.sin(phase));
-		const hip = [22, 27 + bounce];
-		const neck = from(hip, 180 - 14, 13);
-		const head = from(neck, 180 - 14, 5.2);
-		const paths = [line(hip, neck)];
-		for (const side of [0, Math.PI]) {
-			const swing = Math.sin(phase + side);
-			const lift = Math.cos(phase + side);
-			// Leg: the thigh swings; the knee bends more while the leg comes forward.
-			const knee = from(hip, 42 * swing, 9);
-			const foot = from(knee, 42 * swing - (28 + 50 * Math.max(0, lift)), 9.5);
-			paths.push(line(hip, knee), line(knee, foot));
-			// Arm: opposite to the leg of the same side, elbow bent forward.
-			const elbow = from(neck, -38 * swing, 6.5);
-			const hand = from(elbow, -38 * swing + 75, 6);
-			paths.push(line(neck, elbow), line(elbow, hand));
-		}
-		content += `<g transform="translate(${frame * RUNNER_SIZE} 0)"><circle cx="${head[0].toFixed(1)}" cy="${head[1].toFixed(1)}" r="4.2" fill="currentColor"/><path d="${paths.join('')}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>`;
-	}
-	const width = RUNNER_FRAMES * RUNNER_SIZE;
-	return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${RUNNER_SIZE}" viewBox="0 0 ${width} ${RUNNER_SIZE}">${content}</svg>`;
+function kayakBadge() {
+	// The river: two squares that stretch into rectangles and back, in a loop.
+	const waves = '<span class="fmg-river"><i></i><i></i></span>';
+	// Kayak seen from the side, in two layers so that the paddle can turn on its
+	// own: the hull with the little paddler (head, body, arms), and the double paddle.
+	const frame = 'xmlns="http://www.w3.org/2000/svg" viewBox="-16 -15 32 22"';
+	const boat =
+		`<svg class="fmg-boat" ${frame}>` +
+		'<path d="M-14 0 C-7 5.5 7 5.5 14 0 C7 1.6 -7 1.6 -14 0 Z" fill="#fff" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/>' +
+		'<g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+		'<path d="M0 0.6 L0.8 -6"/><path d="M0.8 -5.6 L-3 -5 M0.8 -5.6 L3.6 -3.6"/></g>' +
+		'<circle cx="1.2" cy="-9.6" r="2.7" fill="#fff"/>' +
+		'</svg>';
+	const paddle =
+		`<svg class="fmg-paddle" ${frame}>` +
+		'<path d="M-10 -9 L10 0" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>' +
+		'<ellipse cx="-10.6" cy="-9.3" rx="2.7" ry="1.5" fill="#fff" transform="rotate(24 -10.6 -9.3)"/>' +
+		'<ellipse cx="10.6" cy="0.3" rx="2.7" ry="1.5" fill="#fff" transform="rotate(24 10.6 0.3)"/>' +
+		'</svg>';
+	const kayak = `<span class="fmg-kayak">${boat}${paddle}</span>`;
+	return `<span class="fmg-badge-disc">${waves}</span>${kayak}`;
 }
 
-/** Builds the waiting screen: "Login", the account picture, the account name, a running figure. */
+/** Builds the waiting screen: "Login", the account picture, the account name, the kayak badge. */
 function showSplash(account) {
 	hideSplash(true);
 	const content = document.querySelector(CONTENT_SELECTOR);
@@ -297,15 +287,12 @@ function showSplash(account) {
 	const where = document.createElement('div');
 	where.className = 'fmg-splash-host';
 	where.textContent = host;
-	const runner = document.createElement('div');
-	runner.className = 'fmg-runner';
-	runner.style.setProperty('--fmg-frames', String(RUNNER_FRAMES));
-	runner.innerHTML = runnerStrip();
-	splash.append(title, picture, label, where, runner);
+	const badge = document.createElement('div');
+	badge.className = 'fmg-kayak-badge';
+	badge.innerHTML = kayakBadge();
+	splash.append(title, picture, label, where, badge);
 	document.body.append(splash);
 	state.splash = splash;
-	// Shown once the page has faded out.
-	setTimeout(() => splash.classList.add('fmg-splash-on'), FADE_MS);
 }
 
 function hideSplash(now = false) {
@@ -313,7 +300,7 @@ function hideSplash(now = false) {
 	if (!splash) return;
 	state.splash = null;
 	if (now) return splash.remove();
-	splash.classList.remove('fmg-splash-on');
+	splash.classList.add('fmg-splash-off');
 	setTimeout(() => splash.remove(), FADE_MS + 50);
 }
 

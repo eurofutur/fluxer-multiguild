@@ -253,15 +253,18 @@ html[data-fmg-fade] [data-flx='app.guilds-layout.content-container'] {
 }
 
 /* The Fluxer app pauses every animation while its window is not focused. The
- * plugin's two small animations (loader and running figure) keep running. */
+ * plugin's small animations (loader, waiting screen, river, kayak and paddle) keep running. */
 html:not(#fmg-a):not(#fmg-b) .fmg-half > i,
-html:not(#fmg-a):not(#fmg-b) .fmg-runner > svg {
+html:not(#fmg-a):not(#fmg-b) .fmg-splash,
+html:not(#fmg-a):not(#fmg-b) .fmg-river > i,
+html:not(#fmg-a):not(#fmg-b) .fmg-kayak,
+html:not(#fmg-a):not(#fmg-b) .fmg-paddle {
 	animation-play-state: running !important;
 }
 
 /* Waiting screen in the empty page while the app changes account, in the style
  * of the app's "Choose an account" screen: a title, the account picture (a
- * rounded square), the account name, the instance, and a running stick figure. */
+ * rounded square), the account name, the instance, and the kayak badge. */
 .fmg-splash {
 	position: fixed;
 	z-index: 50;
@@ -270,12 +273,22 @@ html:not(#fmg-a):not(#fmg-b) .fmg-runner > svg {
 	align-items: center;
 	justify-content: center;
 	color: var(--text-primary, #fff);
-	opacity: 0;
 	pointer-events: none;
-	transition: opacity 125ms linear;
+	/* Shown once the page has faded out. */
+	animation: fmg-splash-in 125ms linear 125ms both;
 }
-.fmg-splash.fmg-splash-on {
-	opacity: 1;
+.fmg-splash.fmg-splash-off {
+	animation: fmg-splash-out 125ms linear both;
+}
+@keyframes fmg-splash-in {
+	from {
+		opacity: 0;
+	}
+}
+@keyframes fmg-splash-out {
+	to {
+		opacity: 0;
+	}
 }
 .fmg-splash-title {
 	margin-bottom: 1.75rem;
@@ -310,23 +323,85 @@ html:not(#fmg-a):not(#fmg-b) .fmg-runner > svg {
 	font-size: 0.8125rem;
 	color: var(--text-tertiary, #9b9ba6);
 }
-/* Running stick figure: one frame of the picture strip is visible at a time,
- * 15 frames per second. */
-.fmg-runner {
-	width: 3rem;
-	height: 3rem;
-	margin-top: 1.5rem;
+/* Kayak badge: a round badge, a small kayak that rocks gently while its paddle
+ * turns, and under it the river: two squares that stretch into rectangles and
+ * back. Everything only moves, turns or stretches, so it runs at the full
+ * frame rate of the screen. */
+.fmg-kayak-badge {
+	position: relative;
+	width: 4rem;
+	height: 4rem;
+	margin-top: 1.75rem;
+}
+.fmg-badge-disc {
+	position: absolute;
+	inset: 0;
+	border-radius: 50%;
 	overflow: hidden;
+	background: var(--brand-primary, #4641d9);
 }
-.fmg-runner > svg {
-	display: block;
-	width: calc(3rem * var(--fmg-frames, 12));
-	height: 3rem;
+.fmg-river > i {
+	position: absolute;
+	left: 0.5rem;
+	width: 3rem;
+	height: 0.375rem;
+	background: #fff;
 	will-change: transform;
-	animation: fmg-run calc(var(--fmg-frames, 12) * 1s / 15) steps(var(--fmg-frames, 12)) infinite;
+	animation: fmg-river 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
 }
-@keyframes fmg-run {
+.fmg-river > i:first-child {
+	top: 2.125rem;
+}
+.fmg-river > i:last-child {
+	top: 2.875rem;
+	animation-delay: -0.8s;
+}
+.fmg-kayak {
+	position: absolute;
+	left: 50%;
+	top: 0.625rem;
+	width: 2rem;
+	height: 1.375rem;
+	margin-left: -1rem;
+	transform-origin: 50% 80%;
+	will-change: transform;
+	animation: fmg-kayak 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+.fmg-boat,
+.fmg-paddle {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+/* The paddle turns around the paddler's hands: one blade in the water, then the other. */
+.fmg-paddle {
+	transform-origin: 50% 47.7%;
+	will-change: transform;
+	animation: fmg-paddle 0.8s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+/* From a square (0.375rem wide) to the full rectangle. */
+@keyframes fmg-river {
+	from {
+		transform: scaleX(0.125);
+	}
 	to {
-		transform: translateX(-100%);
+		transform: scaleX(1);
+	}
+}
+@keyframes fmg-kayak {
+	from {
+		transform: translateY(0.06rem) rotate(-6deg);
+	}
+	to {
+		transform: translateY(-0.06rem) rotate(6deg);
+	}
+}
+@keyframes fmg-paddle {
+	from {
+		transform: rotate(-4deg);
+	}
+	to {
+		transform: rotate(-52deg);
 	}
 }
