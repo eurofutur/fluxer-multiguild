@@ -304,6 +304,11 @@ function showSplash(account) {
 	const note = document.createElement('div');
 	note.className = 'fmg-splash-note';
 	note.textContent = /^fr\b/i.test(navigator.language || '') ? 'chargement' : 'loading';
+	// Three dots that come one after the other, in a loop: .  ..  ...
+	const dots = document.createElement('span');
+	dots.className = 'fmg-dots';
+	dots.innerHTML = '<i>.</i><i>.</i><i>.</i>';
+	note.append(dots);
 	splash.append(title, picture, label, where, badge, note);
 	document.body.append(splash);
 	state.splash = splash;
