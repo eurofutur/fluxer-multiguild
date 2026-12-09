@@ -11,6 +11,14 @@ const {CACHE_FILE, readAccounts} = require('./cache.cjs');
 const APP_ORIGIN = 'fluxer-app://app/';
 const DEBOUNCE_MS = 1500;
 const LOG_LIMIT_BYTES = 256 * 1024;
+const SETTINGS_FILE = 'fluxer-multiguild.json';
+const SAVE_PREFIX = '[fluxer-multiguild:save] ';
+
+/** Keeps only what the plugin stores: the order of the account groups. */
+function cleanSettings(value) {
+	const order = Array.isArray(value?.order) ? value.order : [];
+	return {order: order.filter((key) => typeof key === 'string' && key.length <= 512).slice(0, 200)};
+}
 
 function createLogger(appName) {
 	const stateHome = process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state');
@@ -35,6 +43,25 @@ function start({app}) {
 	let timer = null;
 	let watcher = null;
 
+	const settingsPath = () => path.join(app.getPath('userData'), SETTINGS_FILE);
+	const readSettings = () => {
+		try {
+			return cleanSettings(JSON.parse(fs.readFileSync(settingsPath(), 'utf8')));
+		} catch {
+			return cleanSettings(null);
+		}
+	};
+	const writeSettings = (text) => {
+		try {
+			const settings = cleanSettings(JSON.parse(text));
+			const file = settingsPath();
+			fs.writeFileSync(`${file}.tmp`, JSON.stringify(settings), {mode: 0o600});
+			fs.renameSync(`${file}.tmp`, file);
+		} catch (error) {
+			log(`cannot save the group order: ${error?.message ?? error}`);
+		}
+	};
+
 	const readPayload = () => {
 		try {
 			const payload = JSON.stringify(readAccounts(app.getPath('userData')));
@@ -51,7 +78,9 @@ function start({app}) {
 	const push = (webContents, payload) => {
 		if (webContents.isDestroyed()) return;
 		webContents
-			.executeJavaScript(`window.__fluxerMultiguild && window.__fluxerMultiguild.update(${payload});`)
+			.executeJavaScript(
+				`window.__fluxerMultiguild && window.__fluxerMultiguild.update(${payload}, ${JSON.stringify(readSettings())});`,
+			)
 			.catch(() => {});
 	};
 
@@ -91,6 +120,11 @@ function start({app}) {
 					push(webContents, lastPayload);
 				})
 				.catch((error) => log(`injection failed: ${error?.message ?? error}`));
+		});
+		webContents.on('console-message', (event, _level, legacyMessage) => {
+			if (!pages.has(webContents)) return;
+			const message = typeof event?.message === 'string' ? event.message : legacyMessage;
+			if (typeof message === 'string' && message.startsWith(SAVE_PREFIX)) writeSettings(message.slice(SAVE_PREFIX.length));
 		});
 		webContents.on('destroyed', () => pages.delete(webContents));
 	});

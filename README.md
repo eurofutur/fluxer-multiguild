@@ -12,6 +12,7 @@ Show the communities (guilds) of **all your signed-in accounts** in the Fluxer d
 - The Fluxer desktop app keeps several accounts connected, on the official instance and on self-hosted ones, but shows the guilds of one account at a time.
 - With this plugin, the guild column also shows the guilds of the other accounts. Each account gets its own frame, with the account avatar on top.
 - A guild that two of your accounts have joined appears twice, once per account.
+- Each group keeps its position when you switch accounts. Drag a group by its account avatar to change the order; the order is remembered.
 - Click a guild of another account: Fluxer switches to that account and opens the guild.
 - Mention counts and unread marks of the other accounts appear on their guilds.
 - Fluxer keeps updating normally (package updates and the daily interface updates).
@@ -63,13 +64,15 @@ Do not edit files of the Fluxer package by hand; `install.sh`, `uninstall.sh` an
 2. **Pacman hook.** On Arch-based systems, a hook puts the shim back after each Fluxer package update. On other distributions, run `./install.sh` again after a Fluxer package update.
 3. **Data.** The desktop app already keeps the guild list of every background account in a local cache (`account-engine-cache.sqlite3` in the Fluxer profile). The plugin opens this file read-only.
 4. **Display.** The plugin adds its groups to the guild column. It finds the column through the `data-flx` attributes that Fluxer publishes for themes.
-5. **Click.** The plugin calls the app's own "switch to another account and open this page" function. It finds this function by source path through the `module-map.json` file that ships with each Fluxer build, so it follows the daily interface updates.
+5. **Order.** The app page has no web storage, so the page sends the order of the groups to the main-process side of the plugin, which writes it to the profile directory.
+6. **Click.** The plugin calls the app's own "switch to another account and open this page" function. It finds this function by source path through the `module-map.json` file that ships with each Fluxer build, so it follows the daily interface updates.
 
 ## Privacy and safety
 
 - No network request of its own, no telemetry, no remote code, no automatic update. Guild icons load from your instances exactly as Fluxer loads them.
 - The plugin never reads or stores account tokens. It does not open the account store.
 - The plugin runs inside Fluxer with the same rights as Fluxer. Read the code before you install it: `plugin/` is four short files.
+- The order of the groups is saved in `fluxer-multiguild.json` in the Fluxer profile directory (`~/.config/fluxer*/`).
 - Logs: `~/.local/state/fluxer-multiguild/`. They contain no account data.
 
 ## When something goes wrong

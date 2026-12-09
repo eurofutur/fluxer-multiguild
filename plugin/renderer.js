@@ -22,6 +22,9 @@ const state = {
 	internalsError: null,
 	internalsRequested: false,
 	switching: null,
+	dragKey: null,
+	order: [],
+	settingsLoaded: false,
 	scheduled: false,
 	rendering: false,
 };
@@ -68,7 +71,47 @@ function activeAccountKey() {
 	return state.accounts.find((account) => account.foreground)?.accountKey ?? null;
 }
 
+// The app page has no web storage (no localStorage, no IndexedDB). The order of
+// the groups is kept by the main-process side of the plugin, in a small file in
+// the Fluxer profile. The page sends it there through a console message.
+const SAVE_PREFIX = '[fluxer-multiguild:save] ';
+
+function savedOrder() {
+	return state.order;
+}
+
+function saveOrder(order) {
+	state.order = order;
+	console.debug(SAVE_PREFIX + JSON.stringify({order}));
+}
+
+/** The user's own order first (set by dragging a group), then the app's account order. */
 function accountOrder() {
+	const saved = savedOrder();
+	return saved.concat(appAccountOrder().filter((key) => !saved.includes(key)));
+}
+
+/** Remembers the position of every known account, so that groups never move on their own. */
+function freezeOrder(order) {
+	const saved = savedOrder();
+	const known = order.filter((key) => state.accounts.some((account) => account.accountKey === key));
+	if (known.every((key) => saved.includes(key))) return;
+	saveOrder(saved.concat(known.filter((key) => !saved.includes(key))));
+}
+
+function moveAccount(dragKey, targetKey, after) {
+	if (dragKey === targetKey) return;
+	const order = accountOrder();
+	for (const account of state.accounts) if (!order.includes(account.accountKey)) order.push(account.accountKey);
+	const next = order.filter((key) => key !== dragKey);
+	const index = next.indexOf(targetKey);
+	if (index < 0) return;
+	next.splice(after ? index + 1 : index, 0, dragKey);
+	saveOrder(next);
+	schedule();
+}
+
+function appAccountOrder() {
 	try {
 		const ordered = state.internals?.accounts?.orderedAccounts;
 		if (Array.isArray(ordered)) {
@@ -203,16 +246,67 @@ function guildButton(account, guild) {
 	return button;
 }
 
-function section(account) {
-	const box = document.createElement('div');
-	box.className = 'fmg-section';
+function accountHead(account) {
 	const head = document.createElement('div');
 	head.className = 'fmg-account';
 	head.title = accountLabel(account);
 	const name = account.user.globalName || account.user.username || '?';
 	head.append(image(mediaUrl(account.accountKey, 'avatars', account.user.id, account.user.avatar, 64), acronym(name).slice(0, 2)));
-	box.append(head);
+	head.draggable = true;
+	head.addEventListener('dragstart', (event) => {
+		event.stopPropagation();
+		state.dragKey = account.accountKey;
+		event.dataTransfer.effectAllowed = 'move';
+		event.dataTransfer.setData('text/plain', '');
+	});
+	head.addEventListener('dragend', (event) => {
+		event.stopPropagation();
+		state.dragKey = null;
+		clearDropMarks();
+		schedule();
+	});
+	dropTarget(head, account);
+	return head;
+}
+
+function clearDropMarks() {
+	for (const node of document.querySelectorAll('.fmg-drop-before, .fmg-drop-after')) {
+		node.classList.remove('fmg-drop-before', 'fmg-drop-after');
+	}
+}
+
+/** Lets a dragged account group be dropped above or below this element. */
+function dropTarget(node, account) {
+	const isAfter = (event) => {
+		const rect = node.getBoundingClientRect();
+		return event.clientY > rect.top + rect.height / 2;
+	};
+	node.addEventListener('dragover', (event) => {
+		if (!state.dragKey || state.dragKey === account.accountKey) return;
+		event.preventDefault();
+		event.stopPropagation();
+		event.dataTransfer.dropEffect = 'move';
+		clearDropMarks();
+		node.classList.add(isAfter(event) ? 'fmg-drop-after' : 'fmg-drop-before');
+	});
+	node.addEventListener('dragleave', () => node.classList.remove('fmg-drop-before', 'fmg-drop-after'));
+	node.addEventListener('drop', (event) => {
+		if (!state.dragKey) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const dragKey = state.dragKey;
+		state.dragKey = null;
+		clearDropMarks();
+		moveAccount(dragKey, account.accountKey, isAfter(event));
+	});
+}
+
+function section(account) {
+	const box = document.createElement('div');
+	box.className = 'fmg-section';
+	box.append(accountHead(account));
 	for (const guild of account.guilds) box.append(guildButton(account, guild));
+	dropTarget(box, account);
 	return box;
 }
 
@@ -237,6 +331,7 @@ function place(list, node, before) {
 
 function render() {
 	state.scheduled = false;
+	if (state.dragKey) return;
 	const list = document.querySelector(LIST_SELECTOR);
 	if (!list) return;
 	ensureInternals();
@@ -244,6 +339,7 @@ function render() {
 	try {
 		const active = activeAccountKey();
 		const order = accountOrder();
+		if (state.settingsLoaded) freezeOrder(order);
 		const rank = (account) => {
 			const index = order.indexOf(account.accountKey);
 			return index < 0 ? order.length : index;
@@ -260,13 +356,21 @@ function render() {
 
 		const top = host(list, 'before');
 		const bottom = host(list, 'after');
-		top.replaceChildren(...before.map(section));
+		// The active account keeps its native rows; it only gets a head and a frame.
+		const activeAccount = sorted.find((account) => account.accountKey === active) ?? null;
+		const showFrame = nativeRows.length > 0 && others.length > 0;
+		let activeHead = null;
+		if (showFrame && activeAccount) {
+			activeHead = accountHead(activeAccount);
+			activeHead.classList.add('fmg-active-head');
+		}
+		top.replaceChildren(...before.map(section), ...(activeHead ? [activeHead] : []));
 		bottom.replaceChildren(...after.map(section));
 		place(list, top, nativeRows[0] ?? bottomRow);
 		place(list, bottom, bottomRow);
 
 		let frame = list.querySelector(':scope > .fmg-frame');
-		if (nativeRows.length > 0 && others.length > 0) {
+		if (showFrame) {
 			if (!frame) {
 				frame = document.createElement('div');
 				frame.className = 'fmg-frame';
@@ -276,7 +380,9 @@ function render() {
 			// Each native row already has its own vertical padding around the icon.
 			const inner = (row) => row.querySelector(NATIVE_GUILD_ROW_SELECTOR) ?? row;
 			const origin = list.getBoundingClientRect().top;
-			const topEdge = inner(nativeRows[0]).getBoundingClientRect().top - origin;
+			const topEdge = activeHead
+				? activeHead.getBoundingClientRect().top - origin
+				: inner(nativeRows[0]).getBoundingClientRect().top - origin;
 			const bottomEdge = inner(nativeRows[nativeRows.length - 1]).getBoundingClientRect().bottom - origin;
 			frame.style.top = `${Math.round(topEdge)}px`;
 			frame.style.height = `${Math.round(bottomEdge - topEdge)}px`;
@@ -337,8 +443,12 @@ try {
 window.__fluxerMultiguild = {
 	version: 1,
 	state,
-	update(accounts) {
+	update(accounts, settings) {
 		state.accounts = Array.isArray(accounts) ? accounts : [];
+		if (!state.settingsLoaded && settings) {
+			state.settingsLoaded = true;
+			if (Array.isArray(settings.order)) state.order = settings.order.filter((key) => typeof key === 'string');
+		}
 		schedule();
 		refreshActivity();
 	},
