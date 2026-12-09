@@ -4,8 +4,8 @@
 // Run with Node >= 22.5 or with the Fluxer binary (ELECTRON_RUN_AS_NODE=1).
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
+const {pluginDir, logDir, profileParent} = require('./paths.cjs');
 
 const SOURCES = {
 	'fluxer_app/src/features/search/commands/QuickSwitcherCommands.tsx': ['switchToOtherAccount'],
@@ -89,13 +89,14 @@ for (const dir of installs) {
 }
 
 console.log('Plugin files');
-const dataHome = process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
-for (const file of ['main.cjs', 'cache.cjs', 'renderer.js', 'style.css']) {
-	if (fs.existsSync(path.join(dataHome, 'fluxer-multiguild', file))) ok(file);
+const pluginFiles = ['main.cjs', 'cache.cjs', 'paths.cjs', 'renderer.js', 'style.css'];
+if (process.platform === 'win32') pluginFiles.push('apply.ps1', 'app.asar');
+for (const file of pluginFiles) {
+	if (fs.existsSync(path.join(pluginDir(), file))) ok(file);
 	else bad(`${file} is missing from the plugin directory`);
 }
 
-const configHome = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+const configHome = profileParent();
 let profiles = [];
 try {
 	profiles = fs
@@ -107,10 +108,9 @@ try {
 if (profiles.length === 0) note('no Fluxer profile with an account cache found (start Fluxer once and sign in)');
 for (const dir of profiles) checkProfile(dir);
 
-const stateHome = process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state');
 try {
-	for (const name of fs.readdirSync(path.join(stateHome, 'fluxer-multiguild'))) {
-		const lines = fs.readFileSync(path.join(stateHome, 'fluxer-multiguild', name), 'utf8').trim().split('\n');
+	for (const name of fs.readdirSync(logDir())) {
+		const lines = fs.readFileSync(path.join(logDir(), name), 'utf8').trim().split('\n');
 		console.log(`Last log line (${name}): ${lines[lines.length - 1]}`);
 	}
 } catch {}

@@ -4,9 +4,9 @@
 // request and loads no remote code.
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const {CACHE_FILE, readAccounts} = require('./cache.cjs');
+const {logDir} = require('./paths.cjs');
 
 const APP_ORIGIN = 'fluxer-app://app/';
 const DEBOUNCE_MS = 1500;
@@ -23,8 +23,7 @@ function cleanSettings(value) {
 }
 
 function createLogger(appName) {
-	const stateHome = process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state');
-	const dir = path.join(stateHome, 'fluxer-multiguild');
+	const dir = logDir();
 	const file = path.join(dir, `${appName}.log`);
 	return (message) => {
 		try {
@@ -35,8 +34,34 @@ function createLogger(appName) {
 	};
 }
 
+/**
+ * Windows only. A Fluxer update replaces the whole app directory, and the shim
+ * with it. When Fluxer quits, a small hidden script watches that directory for
+ * two minutes and puts the shim back as soon as a new app version appears.
+ */
+function watchForUpdateOnQuit(app, log) {
+	if (process.platform !== 'win32') return;
+	const script = path.join(__dirname, 'apply.ps1');
+	if (!fs.existsSync(script)) return;
+	const root = path.dirname(path.dirname(process.execPath));
+	app.on('will-quit', () => {
+		try {
+			const {spawn} = require('node:child_process');
+			const child = spawn(
+				'powershell.exe',
+				['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script, '-Watch', '-Root', root],
+				{detached: true, stdio: 'ignore', windowsHide: true},
+			);
+			child.unref();
+		} catch (error) {
+			log(`could not start the update watcher: ${error.message}`);
+		}
+	});
+}
+
 function start({app}) {
 	const log = createLogger(app.getName());
+	watchForUpdateOnQuit(app, log);
 	const pages = new Set();
 	const rendererSource = fs.readFileSync(path.join(__dirname, 'renderer.js'), 'utf8');
 	const css = fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');

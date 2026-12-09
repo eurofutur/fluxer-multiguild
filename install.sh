@@ -19,7 +19,7 @@ DEFAULT_DIRS=(/usr/lib/fluxer /opt/fluxer /opt/Fluxer /opt/fluxer-bin /usr/lib/f
 say() { printf '%s\n' "$*"; }
 fail() { printf 'fluxer-multiguild: %s\n' "$*" >&2; exit 1; }
 
-[ "$(uname -s)" = "Linux" ] || fail "only Linux is supported for now."
+[ "$(uname -s)" = "Linux" ] || fail "this script is for Linux. On Windows, run install.ps1 (see the README)."
 
 if [ "${1:-}" = "--system" ]; then
 	# Root part: shim + pacman hook. Called by the user part through sudo.
@@ -236,7 +236,7 @@ if [ "$dry_run" -eq 1 ]; then
 	if [ -L "$PLUGIN_DIR" ]; then
 		say "  - leave the plugin directory as is (development symlink): $PLUGIN_DIR"
 	else
-		say "  - copy the 4 plugin files to $PLUGIN_DIR"
+		say "  - copy the 5 plugin files to $PLUGIN_DIR"
 	fi
 	need_root=0
 	for dir in "${found[@]}"; do
@@ -278,7 +278,7 @@ if [ -L "$PLUGIN_DIR" ]; then
 	say "Plugin directory is a symlink (development setup), left as is: $PLUGIN_DIR"
 else
 	install -d -m 0755 "$PLUGIN_DIR"
-	for file in main.cjs cache.cjs renderer.js style.css; do
+	for file in main.cjs cache.cjs paths.cjs renderer.js style.css; do
 		install -m 0644 "$HERE/plugin/$file" "$PLUGIN_DIR/$file"
 	done
 	say "Plugin installed in $PLUGIN_DIR"
