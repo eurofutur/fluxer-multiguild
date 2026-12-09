@@ -393,7 +393,7 @@ html:not(#fmg-a):not(#fmg-b) .fmg-splash * {
 	height: 4rem;
 	border-radius: 0 1.125rem 1.125rem 0;
 	overflow: hidden;
-	background: var(--brand-primary, #4641d9);
+	background: #4641d9;
 	will-change: transform;
 	animation: fmg-widen-right 0.9s var(--fmg-ease) 0.5s both;
 }
@@ -402,7 +402,7 @@ html:not(#fmg-a):not(#fmg-b) .fmg-splash * {
 	left: 0;
 	width: 12.5rem;
 	height: 4rem;
-	background: var(--brand-primary, #4641d9);
+	background: #4641d9;
 	will-change: transform;
 	animation: fmg-widen-left 0.9s var(--fmg-ease) 0.5s both;
 }
