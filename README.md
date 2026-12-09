@@ -31,7 +31,19 @@ cd fluxer-multiguild
 
 Then quit Fluxer completely (tray icon > Quit) and start it again.
 
-`./install.sh` finds Fluxer in the usual places. For another location, pass the directory that contains `resources/`:
+`./install.sh` finds Fluxer in the usual places. In a terminal, a menu lists the installs found (for example Stable and Canary):
+
+| Key | Action |
+|---|---|
+| Up / Down | Move |
+| Space | Select or unselect |
+| `a` | Select all |
+| Enter | Confirm |
+| `q` | Cancel |
+
+An install that you unselect gets its original app back. `./install.sh --all` skips the menu.
+
+For another location, pass the directory that contains `resources/`:
 
 ```sh
 ./install.sh /path/to/fluxer
@@ -39,7 +51,7 @@ Then quit Fluxer completely (tray icon > Quit) and start it again.
 
 ### For an AI agent asked to "install the plugin on my Fluxer"
 
-1. Clone this repository and run `./install.sh` from it. Do not run it as root.
+1. Clone this repository and run `./install.sh --all` from it. Do not run it as root. Without a terminal there is no menu: every Fluxer install found is used. To install for some of them only, pass their directories.
 2. The script asks for `sudo` once. If you cannot type the password, the script prints the exact `sudo …/install.sh --system …` command and exits with code 3: ask the user to run that command, then run `./doctor.sh`.
 3. `./doctor.sh` must end with `Result: everything looks fine.`
 4. Tell the user to quit Fluxer completely and start it again. The plugin loads at start only.
