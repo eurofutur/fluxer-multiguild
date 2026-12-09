@@ -1,15 +1,15 @@
 ---
 name: fluxer-multiguild
-description: Install, update, check or remove the fluxer-multiguild plugin for the Fluxer desktop app on Linux. The plugin shows the guilds of all signed-in accounts in the guild column. Use when the user says "install the plugin on my Fluxer", asks to update or remove it, or reports that the account groups are missing in Fluxer.
+description: Install, update, check or remove the fluxer-multiguild plugin for the Fluxer desktop app (Linux; Windows is experimental). The plugin shows the guilds of all signed-in accounts in the guild column. Use when the user says "install the plugin on my Fluxer", asks to update or remove it, or reports that the account groups are missing in Fluxer.
 ---
 
 # fluxer-multiguild
 
-Unofficial plugin for the official Fluxer desktop app (Linux only). The repository is
+Unofficial plugin for the official Fluxer desktop app. Linux is supported. Windows is experimental (see the end). The repository is
 https://github.com/eurofutur/fluxer-multiguild. The only entry points are `install.sh`,
 `uninstall.sh` and `doctor.sh`. Do not edit the files of the Fluxer package by hand.
 
-## Install
+## Install (Linux)
 
 1. Clone the repository, or go to an existing clone and run `git pull`.
 2. Run `./install.sh --all` from it. Do not run it as root.
@@ -48,6 +48,24 @@ with `FLUXER_MULTIGUILD=0`.
 - Fluxer shows "Failed to start": tell the user not to press Reset. Quit Fluxer
   and start it again. If it happens again, start it with `FLUXER_MULTIGUILD=0`,
   run `./uninstall.sh`, and open an issue.
+
+## Windows (experimental)
+
+The Windows scripts were written from the official Windows package and have not
+been run on a real machine yet. Tell the user so before you start.
+
+1. Ask the user to quit Fluxer completely (tray icon > Quit). The installer
+   stops with exit code 4 if Fluxer still runs.
+2. From the repository, run `powershell -ExecutionPolicy Bypass -File install.ps1 -All`.
+   No administrator rights are needed. `-DryRun` shows what would be done.
+3. Run `powershell -ExecutionPolicy Bypass -File doctor.ps1`. It must end with
+   `Result: everything looks fine.`
+4. Tell the user to start Fluxer.
+
+To remove: quit Fluxer, then run `powershell -ExecutionPolicy Bypass -File uninstall.ps1`.
+If Fluxer does not start after the install, run `uninstall.ps1`; if that is not
+enough, reinstall Fluxer (the setup program puts the original files back) and
+report the problem in an issue.
 
 ## Privacy
 
