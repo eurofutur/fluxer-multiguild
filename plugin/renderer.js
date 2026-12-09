@@ -301,7 +301,10 @@ function showSplash(account) {
 	const badge = document.createElement('div');
 	badge.className = 'fmg-scene';
 	badge.innerHTML = waitingScene();
-	splash.append(title, picture, label, where, badge);
+	const note = document.createElement('div');
+	note.className = 'fmg-splash-note';
+	note.textContent = /^fr\b/i.test(navigator.language || '') ? 'chargement' : 'loading';
+	splash.append(title, picture, label, where, badge, note);
 	document.body.append(splash);
 	state.splash = splash;
 }
@@ -373,7 +376,20 @@ function openGuild(account, guild) {
 	};
 	// Never stay hidden if the app does not answer.
 	setTimeout(finish, SWITCH_TIMEOUT_MS);
-	new Promise((resolve) => setTimeout(resolve, FADE_MS))
+	// The app blocks the page for several hundred milliseconds when it changes
+	// account. The waiting scene must be on screen before that: once the browser
+	// has drawn it, it keeps animating it by itself, even while the page is blocked.
+	const faded = new Promise((resolve) => setTimeout(resolve, FADE_MS));
+	const drawn = new Promise((resolve) => {
+		const giveUp = setTimeout(resolve, 400);
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => {
+				clearTimeout(giveUp);
+				resolve();
+			}),
+		);
+	});
+	Promise.all([faded, drawn])
 		.then(() => state.internals.switchToOtherAccount(account.accountKey, state.internals.routes.guildChannel(guild.id)))
 		.catch((error) => console.warn('[fluxer-multiguild] switch failed', error))
 		.then(() => whenLoaded(guild.id, isCurrent))
