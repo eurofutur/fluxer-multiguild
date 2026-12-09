@@ -1,0 +1,100 @@
+'use strict';
+// fluxer-multiguild, main-process side. Unofficial, not affiliated with Fluxer.
+// Loaded by the shim before the original app starts. It makes no network
+// request and loads no remote code.
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const {CACHE_FILE, readAccounts} = require('./cache.cjs');
+
+const APP_ORIGIN = 'fluxer-app://app/';
+const DEBOUNCE_MS = 1500;
+const LOG_LIMIT_BYTES = 256 * 1024;
+
+function createLogger(appName) {
+	const stateHome = process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state');
+	const dir = path.join(stateHome, 'fluxer-multiguild');
+	const file = path.join(dir, `${appName}.log`);
+	return (message) => {
+		try {
+			fs.mkdirSync(dir, {recursive: true});
+			if (fs.existsSync(file) && fs.statSync(file).size > LOG_LIMIT_BYTES) fs.truncateSync(file, 0);
+			fs.appendFileSync(file, `${new Date().toISOString()} ${message}\n`);
+		} catch {}
+	};
+}
+
+function start({app}) {
+	const log = createLogger(app.getName());
+	const pages = new Set();
+	const rendererSource = fs.readFileSync(path.join(__dirname, 'renderer.js'), 'utf8');
+	const css = fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
+	let lastPayload = null;
+	let lastError = null;
+	let timer = null;
+	let watcher = null;
+
+	const readPayload = () => {
+		try {
+			const payload = JSON.stringify(readAccounts(app.getPath('userData')));
+			lastError = null;
+			return payload;
+		} catch (error) {
+			const text = String(error?.message ?? error);
+			if (text !== lastError) log(`cache unreadable, plugin idle: ${text}`);
+			lastError = text;
+			return '[]';
+		}
+	};
+
+	const push = (webContents, payload) => {
+		if (webContents.isDestroyed()) return;
+		webContents
+			.executeJavaScript(`window.__fluxerMultiguild && window.__fluxerMultiguild.update(${payload});`)
+			.catch(() => {});
+	};
+
+	const refresh = () => {
+		const payload = readPayload();
+		if (payload === lastPayload) return;
+		lastPayload = payload;
+		for (const webContents of pages) push(webContents, payload);
+	};
+
+	const watch = () => {
+		if (watcher) return;
+		try {
+			watcher = fs.watch(app.getPath('userData'), (_event, name) => {
+				if (!name || !String(name).startsWith(CACHE_FILE)) return;
+				clearTimeout(timer);
+				timer = setTimeout(refresh, DEBOUNCE_MS);
+			});
+			watcher.on('error', () => {
+				watcher = null;
+			});
+		} catch (error) {
+			log(`cannot watch the cache: ${error?.message ?? error}`);
+		}
+	};
+
+	app.on('web-contents-created', (_event, webContents) => {
+		webContents.on('dom-ready', () => {
+			if (!webContents.getURL().startsWith(APP_ORIGIN)) return;
+			webContents.insertCSS(css).catch(() => {});
+			webContents
+				.executeJavaScript(`(() => {${rendererSource}\n})();`)
+				.then(() => {
+					pages.add(webContents);
+					watch();
+					lastPayload = readPayload();
+					push(webContents, lastPayload);
+				})
+				.catch((error) => log(`injection failed: ${error?.message ?? error}`));
+		});
+		webContents.on('destroyed', () => pages.delete(webContents));
+	});
+	log(`started in ${app.getName()} ${app.getVersion()}`);
+}
+
+module.exports = {start};
