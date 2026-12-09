@@ -238,7 +238,7 @@ function image(url, fallbackText) {
 /**
  * Draws the waiting scene. The Fluxer mark (two waves on a rounded square)
  * appears; a little paddler in a kayak drops into it from above with a few
- * splashes, then paddles to the left while the square widens, with moving
+ * splashes, then paddles in the centre while the square widens, with moving
  * waves, up to the width of the account picture.
  *
  * The widening shape is the overlap of two clipping boxes (one gives the left

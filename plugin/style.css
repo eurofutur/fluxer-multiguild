@@ -317,8 +317,8 @@ html:not(#fmg-a):not(#fmg-b) .fmg-splash * {
  *   0.125 s  the Fluxer mark (two waves on a rounded square) appears;
  *   0.35 s   the kayak drops into it from above, fading in;
  *   0.7 s    it lands: a few drops splash;
- *   0.85 s   it paddles to the left while the square widens to the full
- *            width and the waves move.
+ *   0.85 s   it paddles, staying in the centre, while the square widens to
+ *            the full width and the waves move.
  * The square is the overlap of two clipping boxes that slide apart: the first
  * gives the left edge, the second the right edge, and the water inside moves
  * the opposite way so that it stays in place. */
@@ -376,14 +376,12 @@ html:not(#fmg-a):not(#fmg-b) .fmg-splash * {
 	will-change: transform;
 	animation: fmg-waves 1.2s linear 0.85s infinite;
 }
-/* The kayak: travel (to the left) > drop (from above) > rocking > boat and paddle. */
+/* The kayak stays in the centre: place > drop (from above) > rocking > boat and paddle. */
 .fmg-travel {
 	top: 0.8125rem;
 	left: 3.125rem;
 	width: 2rem;
 	height: 1.375rem;
-	will-change: transform;
-	animation: fmg-travel 1.3s var(--fmg-ease) 0.85s both;
 }
 .fmg-drop {
 	inset: 0;
@@ -458,11 +456,6 @@ html:not(#fmg-a):not(#fmg-b) .fmg-splash * {
 @keyframes fmg-waves {
 	to {
 		transform: translateX(1.3333rem);
-	}
-}
-@keyframes fmg-travel {
-	to {
-		transform: translateX(-2.25rem);
 	}
 }
 @keyframes fmg-drop {
