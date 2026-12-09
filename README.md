@@ -17,7 +17,7 @@
 
 <p align="center">
   <img src="docs/screenshot.png" alt="The Fluxer guild column with one framed group per account" width="720"><br>
-  <sub>Three accounts, three framed groups. Account pictures and guild icons are replaced by numbered circles here.</sub>
+  <sub>Three accounts, three framed groups. Here, account pictures are replaced by numbers and guild icons by letters.</sub>
 </p>
 
 Fluxer keeps several accounts signed in, on the official instance and on self-hosted ones. But it shows the guilds of one account at a time. This plugin shows them all.
