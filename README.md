@@ -5,12 +5,8 @@
 <h1 align="center">fluxer-multiguild</h1>
 
 <p align="center">
-  <b>All your Fluxer accounts. One guild column.</b><br>
+  <b>All your Fluxer accounts and guilds in one place</b><br>
   A plugin for the official Fluxer desktop app on Linux.
-</p>
-
-<p align="center">
-  <i>Toutes les guildes de tous tes comptes Fluxer dans la même colonne, un cadre par compte.</i>
 </p>
 
 ---
