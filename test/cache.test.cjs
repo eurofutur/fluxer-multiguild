@@ -25,10 +25,10 @@ function fixture() {
 	return db;
 }
 
-test('orderGuilds follows the folders, then sorts the rest by name', () => {
+test('orderGuilds matches the app: unplaced guilds first (name order, reversed), then the folders', () => {
 	const guilds = [{id: '1', name: 'b'}, {id: '2', name: 'a'}, {id: '3', name: 'c'}];
-	assert.deepEqual(orderGuilds(guilds, [{guild_ids: ['3']}, {guild_ids: ['3', '404']}]).map((g) => g.id), ['3', '2', '1']);
-	assert.deepEqual(orderGuilds(guilds, null).map((g) => g.id), ['2', '1', '3']);
+	assert.deepEqual(orderGuilds(guilds, [{guild_ids: ['3']}, {guild_ids: ['3', '404']}]).map((g) => g.id), ['1', '2', '3']);
+	assert.deepEqual(orderGuilds(guilds, null).map((g) => g.id), ['3', '1', '2']);
 });
 
 test('readAccountsFromDb returns every account with its ordered guilds', () => {
@@ -36,8 +36,8 @@ test('readAccountsFromDb returns every account with its ordered guilds', () => {
 	assert.equal(accounts.length, 2);
 	const [a, b] = accounts;
 	assert.equal(a.foreground, true);
-	assert.deepEqual(a.guilds.map((g) => g.name), ['Shared', 'Zeta', 'Alpha']);
-	assert.equal(a.guilds[2].icon, 'icon11');
+	assert.deepEqual(a.guilds.map((g) => g.name), ['Alpha', 'Shared', 'Zeta']);
+	assert.equal(a.guilds[0].icon, 'icon11');
 	assert.equal(b.foreground, false);
 	assert.equal(b.user.id, '2');
 	assert.deepEqual(b.guilds.map((g) => g.id), ['12']);

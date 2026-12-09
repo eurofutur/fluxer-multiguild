@@ -8,7 +8,11 @@ const CACHE_FILE = 'account-engine-cache.sqlite3';
 
 class CacheSchemaError extends Error {}
 
-/** Flattens guild folders into one ordered id list; unknown guilds go last. */
+/**
+ * Orders guilds exactly as the Fluxer app does in its own guild column:
+ * the guilds placed in folders follow the folder order; the guilds that are in
+ * no folder come first, sorted by name and then reversed.
+ */
 function orderGuilds(guilds, folders) {
 	const byId = new Map(guilds.map((guild) => [guild.id, guild]));
 	const ordered = [];
@@ -25,7 +29,8 @@ function orderGuilds(guilds, folders) {
 	}
 	const rest = guilds.filter((guild) => !seen.has(guild.id));
 	rest.sort((a, b) => a.name.localeCompare(b.name));
-	return ordered.concat(rest);
+	rest.reverse();
+	return rest.concat(ordered);
 }
 
 function parseJson(text, fallback) {

@@ -12,7 +12,8 @@ Show the communities (guilds) of **all your signed-in accounts** in the Fluxer d
 - The Fluxer desktop app keeps several accounts connected, on the official instance and on self-hosted ones, but shows the guilds of one account at a time.
 - With this plugin, the guild column also shows the guilds of the other accounts. Each account gets its own frame, with the account avatar on top.
 - A guild that two of your accounts have joined appears twice, once per account.
-- Each group keeps its position when you switch accounts. Drag a group by its account avatar to change the order; the order is remembered.
+- Nothing moves or flickers when you switch accounts: each group keeps its position and its guild order, and the app's short-lived top notice bar is held back during the switch.
+- Drag a group by its account avatar to change the order; the order is remembered.
 - Click a guild of another account: Fluxer switches to that account and opens the guild.
 - Mention counts and unread marks of the other accounts appear on their guilds.
 - Fluxer keeps updating normally (package updates and the daily interface updates).
