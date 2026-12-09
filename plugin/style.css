@@ -313,7 +313,40 @@ html:not(#fmg-a):not(#fmg-b) .fmg-splash * {
 	font-size: 0.8125rem;
 	color: var(--text-tertiary, #9b9ba6);
 }
+/* The dots are placed after the word, outside the flow, so the word stays centred. */
+.fmg-dots {
+	position: absolute;
+	left: 100%;
+	padding-left: 0.0625rem;
+	white-space: nowrap;
+}
+.fmg-dots > i {
+	animation: 1.2s step-end infinite;
+}
+.fmg-dots > i:nth-child(2) {
+	animation-name: fmg-dot-2;
+}
+.fmg-dots > i:nth-child(3) {
+	animation-name: fmg-dot-3;
+}
+@keyframes fmg-dot-2 {
+	0% {
+		opacity: 0;
+	}
+	33.3% {
+		opacity: 1;
+	}
+}
+@keyframes fmg-dot-3 {
+	0% {
+		opacity: 0;
+	}
+	66.6% {
+		opacity: 1;
+	}
+}
 .fmg-splash-note {
+	position: relative;
 	margin-top: 0.625rem;
 	font-size: 0.8125rem;
 	font-style: italic;

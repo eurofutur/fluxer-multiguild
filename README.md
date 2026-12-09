@@ -42,6 +42,8 @@ Then quit Fluxer completely (tray icon > Quit) and start it again.
 | Enter | Confirm |
 | `q` | Cancel |
 
+Each line shows a checkbox, the name (Stable, Canary) and the path. The app icons are shown too when the terminal can show pictures (kitty, Ghostty, Konsole, WezTerm); `FLUXER_MULTIGUILD_IMAGES=none` turns them off.
+
 An install that you unselect gets its original app back. `./install.sh --all` skips the menu.
 
 To see what the installer would do without changing anything, run `./install.sh --dry-run` (the menu still works).
@@ -52,15 +54,9 @@ For another location, pass the directory that contains `resources/`:
 ./install.sh /path/to/fluxer
 ```
 
-### For an AI agent asked to "install the plugin on my Fluxer"
+### With an AI agent
 
-1. Clone this repository and run `./install.sh --all` from it. Do not run it as root. Without a terminal there is no menu: every Fluxer install found is used. To install for some of them only, pass their directories.
-2. The script asks for `sudo` once. If you cannot type the password, the script prints the exact `sudo …/install.sh --system …` command and exits with code 3: ask the user to run that command, then run `./doctor.sh`.
-3. `./doctor.sh` must end with `Result: everything looks fine.`
-4. Tell the user to quit Fluxer completely and start it again. The plugin loads at start only.
-5. The plugin needs at least two signed-in accounts to show anything.
-
-Do not edit files of the Fluxer package by hand; `install.sh`, `uninstall.sh` and `doctor.sh` are the only entry points.
+Tell your agent: "install the plugin on my Fluxer" and give it this repository. The instructions for agents are in a skill: [`skills/fluxer-multiguild/SKILL.md`](skills/fluxer-multiguild/SKILL.md). To make the skill available in every Claude Code session, copy that directory to `~/.claude/skills/`.
 
 ## Update, check, remove
 
