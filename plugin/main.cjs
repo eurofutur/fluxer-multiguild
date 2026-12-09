@@ -13,6 +13,8 @@ const DEBOUNCE_MS = 1500;
 const LOG_LIMIT_BYTES = 256 * 1024;
 const SETTINGS_FILE = 'fluxer-multiguild.json';
 const SAVE_PREFIX = '[fluxer-multiguild:save] ';
+const INTERNALS_PREFIX = '[fluxer-multiguild:internals] ';
+const PENDING_FILE = 'fluxer-multiguild.loading';
 
 /** Keeps only what the plugin stores: the order of the account groups. */
 function cleanSettings(value) {
@@ -62,6 +64,29 @@ function start({app}) {
 		}
 	};
 
+	// Safety net. The page asks the app's module loader for a few app functions.
+	// Asked too early, this breaks the app start. A marker file is written just
+	// before and removed just after; a marker left by a previous start means that
+	// start did not survive, so this start skips the step (and clears the marker).
+	const pendingPath = () => path.join(app.getPath('userData'), PENDING_FILE);
+	let skipInternals = null;
+	const shouldSkipInternals = () => {
+		if (skipInternals === null) {
+			skipInternals = fs.existsSync(pendingPath());
+			if (skipInternals) {
+				log('the previous start stopped while loading app internals: skipped for this start');
+				fs.rmSync(pendingPath(), {force: true});
+			}
+		}
+		return skipInternals;
+	};
+	const onInternals = (phase) => {
+		try {
+			if (phase === 'start') fs.writeFileSync(pendingPath(), '');
+			else fs.rmSync(pendingPath(), {force: true});
+		} catch {}
+	};
+
 	const readPayload = () => {
 		try {
 			const payload = JSON.stringify(readAccounts(app.getPath('userData')));
@@ -79,7 +104,7 @@ function start({app}) {
 		if (webContents.isDestroyed()) return;
 		webContents
 			.executeJavaScript(
-				`window.__fluxerMultiguild && window.__fluxerMultiguild.update(${payload}, ${JSON.stringify(readSettings())});`,
+				`window.__fluxerMultiguild && window.__fluxerMultiguild.update(${payload}, ${JSON.stringify({...readSettings(), skipInternals: shouldSkipInternals()})});`,
 			)
 			.catch(() => {});
 	};
@@ -124,7 +149,9 @@ function start({app}) {
 		webContents.on('console-message', (event, _level, legacyMessage) => {
 			if (!pages.has(webContents)) return;
 			const message = typeof event?.message === 'string' ? event.message : legacyMessage;
-			if (typeof message === 'string' && message.startsWith(SAVE_PREFIX)) writeSettings(message.slice(SAVE_PREFIX.length));
+			if (typeof message !== 'string') return;
+			if (message.startsWith(SAVE_PREFIX)) writeSettings(message.slice(SAVE_PREFIX.length));
+			else if (message.startsWith(INTERNALS_PREFIX)) onInternals(message.slice(INTERNALS_PREFIX.length));
 		});
 		webContents.on('destroyed', () => pages.delete(webContents));
 	});

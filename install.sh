@@ -69,13 +69,15 @@ fi
 # 3. System part: shim (+ pacman hook). Needs root unless the installs are yours.
 need_root=0
 for dir in "${dirs[@]}"; do [ -w "$dir/resources" ] || need_root=1; done
-if [ "$need_root" -eq 0 ] && ! command -v pacman >/dev/null 2>&1; then
+if [ "$need_root" -eq 0 ]; then
+	# Installs you own (not from a system package): no root and no package hook.
 	SYSTEM_DIR="$DATA_HOME/fluxer-multiguild/system"
 	install -d -m 0755 "$SYSTEM_DIR"
 	install -m 0644 "$HERE/shim/app.asar" "$SYSTEM_DIR/app.asar"
 	install -m 0755 "$HERE/system/apply.sh" "$SYSTEM_DIR/apply.sh"
 	printf '%s\n' "${dirs[@]}" >"$SYSTEM_DIR/dirs.list"
 	"$SYSTEM_DIR/apply.sh"
+	say "No package hook for this kind of install: after a Fluxer update, run ./install.sh again."
 else
 	say "The shim goes into the Fluxer install directory: root is needed once."
 	if ! sudo "$HERE/install.sh" --system "${dirs[@]}"; then
@@ -87,6 +89,6 @@ else
 fi
 
 say ""
-"$HERE/doctor.sh" || true
+"$HERE/doctor.sh" "${dirs[@]}" || true
 say ""
 say "Done. Quit Fluxer completely (tray icon > Quit) and start it again."
