@@ -47,13 +47,13 @@ Then start Fluxer. No administrator rights are needed.
 - The plugin never reads, stores or sends account tokens. From the app's account list it reads only the active account, the account order and the addresses of each instance.
 - The plugin runs inside Fluxer with the same rights as Fluxer. Read the code before you install it: `plugin/` is four short files.
 - The order of the groups is saved in `fluxer-multiguild.json` in the Fluxer profile directory (`~/.config/fluxer*/`).
-- Logs are in `~/.local/state/fluxer-multiguild/` (Windows: `%LOCALAPPDATA%\\fluxer-multiguild\\logs`). They contain no account data.
+- Logs are in `~/.local/state/fluxer-multiguild/` (Windows: `%LOCALAPPDATA%\fluxer-multiguild\logs`). They contain no account data.
 
 <details>
 <summary><b>How it works</b></summary>
 
 1. **Shim.** `install.sh` moves the app archive `resources/app.asar` to `resources/fluxer-multiguild/app.asar` and puts a very small archive in its place (`shim/`). The shim loads the plugin from `~/.local/share/fluxer-multiguild/`, then starts the original app. If the plugin fails, the app starts as usual.
-2. **Windows.** The same shim goes into `%LOCALAPPDATA%\\fluxer_desktop\\current\\resources`. A Fluxer update replaces that whole directory, so the plugin starts a small hidden script when Fluxer quits; it puts the shim back as soon as the new version is in place. A start-up entry (your user only) does the same at sign-in, as a second chance.
+2. **Windows.** The same shim goes into `%LOCALAPPDATA%\fluxer_desktop\current\resources`. A Fluxer update replaces that whole directory, so the plugin starts a small hidden script when Fluxer quits; it puts the shim back as soon as the new version is in place. A start-up entry (your user only) does the same at sign-in, as a second chance.
 3. **Pacman hook.** On Arch-based systems, a hook puts the shim back after each Fluxer package update. On other distributions, and for a Fluxer in your own directory, run `./install.sh` again after a Fluxer update.
 4. **Data.** The desktop app already keeps the guild list of every background account in a local cache (`account-engine-cache.sqlite3` in the Fluxer profile). The plugin opens this file read-only.
 5. **Display.** The plugin adds its groups to the guild column. It finds the column through the `data-flx` attributes that Fluxer publishes for themes.
