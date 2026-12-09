@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo.png" alt="fluxer-multiguild" width="300">
+  <img src="docs/logo.svg" alt="fluxer-multiguild" width="320">
 </p>
 
 <h1 align="center">fluxer-multiguild</h1>
