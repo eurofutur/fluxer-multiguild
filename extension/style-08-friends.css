@@ -4,7 +4,6 @@
 .fmg-on {
 	flex: 0 1 auto;
 	min-width: 3rem;
-	margin-inline-start: 0.375rem;
 	overflow: hidden;
 	color: var(--text-tertiary, #9b9ba6);
 	font-size: 0.75rem;
@@ -71,9 +70,10 @@
 }
 
 /* The account filter under the search box. */
+/* Same side padding as the app's search box above it. */
 .fmg-filter {
 	display: flex;
-	padding: 0 1.5rem 0.5rem;
+	padding: 0 1rem;
 }
 .fmg-filter-button {
 	all: unset;

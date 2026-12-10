@@ -12,6 +12,7 @@ const FRIENDS_TAB_SELECTOR = '[id^="dm-friends-tab-"][aria-selected="true"]';
 const FRIENDS_LIST_SELECTOR = '[data-flx="channel.friends.views.friends-list.friends-list-container"]';
 const PENDING_SELECTOR = '[data-flx="channel.friends.views.pending-friends-view.pending-view-container"]';
 const FRIEND_NAME_ROW_SELECTOR = '[data-flx="channel.friends.friend-list-item.friend-name-row"]';
+const FRIEND_NAME_SELECTOR = '[data-flx="channel.friends.friend-list-item.friend-name"]';
 const TAB_CONTAINERS = {online: FRIENDS_LIST_SELECTOR, all: FRIENDS_LIST_SELECTOR, pending: PENDING_SELECTOR};
 
 let friendClassHash;
@@ -101,14 +102,13 @@ function friendRow(account, entry, tab) {
 	const nameText = document.createElement('span');
 	nameText.className = friendClass('friendName');
 	nameText.textContent = name;
-	nameRow.append(nameText);
+	nameRow.append(nameText, onLabel(account));
 	if (entry.user.username && entry.user.username !== name) {
 		const tag = document.createElement('span');
 		tag.className = friendClass('friendTag');
 		tag.textContent = entry.user.username;
 		nameRow.append(tag);
 	}
-	nameRow.append(onLabel(account));
 	const sub = document.createElement('span');
 	sub.className = friendClass('friendSubtext');
 	sub.textContent = entry.direction
@@ -236,8 +236,9 @@ function renderFriendsView() {
 		if (!show || !container?.contains(old) || old.textContent !== text) old.remove();
 	}
 	if (show && container) {
+		// Right after the name: the app's own tag that follows it is invisible until hover but keeps its room.
 		for (const row of container.querySelectorAll(FRIEND_NAME_ROW_SELECTOR)) {
-			if (!row.querySelector(':scope > .fmg-on')) row.append(onLabel(account));
+			if (!row.querySelector(':scope > .fmg-on')) (row.querySelector(FRIEND_NAME_SELECTOR) ?? row.lastElementChild)?.after(onLabel(account));
 		}
 	}
 
