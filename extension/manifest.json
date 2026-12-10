@@ -5,9 +5,38 @@
 	"version": "1.3.0",
 	"repo": "eurofutur/fluxer-multiguild",
 	"main": "main.cjs",
-	"renderer": "renderer.js",
+	"renderer": [
+		"page-01-core.js",
+		"page-02-dm-list.js",
+		"page-03-title-bar.js",
+		"page-04-add-friend.js",
+		"page-05-friends.js",
+		"page-06-switch.js",
+		"page-07-guild-column.js",
+		"page-08-menu.js",
+		"page-09-render.js",
+		"page-10-wiring.js",
+		"page-11-settings.js"
+	],
 	"style": "style.css",
 	"icon": "icon.svg",
 	"diagnostics": "diagnostics.cjs",
-	"files": ["main.cjs", "cache.cjs", "diagnostics.cjs", "renderer.js", "style.css", "icon.svg"]
+	"files": [
+		"main.cjs",
+		"cache.cjs",
+		"diagnostics.cjs",
+		"page-01-core.js",
+		"page-02-dm-list.js",
+		"page-03-title-bar.js",
+		"page-04-add-friend.js",
+		"page-05-friends.js",
+		"page-06-switch.js",
+		"page-07-guild-column.js",
+		"page-08-menu.js",
+		"page-09-render.js",
+		"page-10-wiring.js",
+		"page-11-settings.js",
+		"style.css",
+		"icon.svg"
+	]
 }

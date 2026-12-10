@@ -52,7 +52,7 @@ Then start Fluxer. No administrator rights are needed.
 - **Guilds.** Every account has a framed group in the guild column. Click a guild of another account to switch to that account and open it.
 - **Direct messages.** Unread ones of the other accounts appear at the top of the guild column. All of them are in the home page's list, sorted by last message with the active account's. The account picture is at the bottom left.
 - **Active account.** `@name` is shown in the title bar, next to the instance name.
-- **Friend requests.** *Add friend* says which account sends the request ("as @name"). Hover it to pick another account. *Pending* shows "on @account" on each request.
+- **Friends.** *Online*, *All* and *Pending* also list the friends and requests of the other accounts, one section per account, each row marked "on name@instance". A filter under the search box (*ALL* by default) narrows every tab to one account. *Add friend* says which account sends the request ("as @name"); hover it to pick another account.
 - **Groups.** Drag a group to move it; a bar shows where it will land. Right click a group to hide its account. Right click in the guild column to show it again.
 - **Settings.** *Settings › Extensions › Multiguild* (gear icon) has the accounts, the display options and a diagnostic.
 
@@ -61,7 +61,7 @@ Then start Fluxer. No administrator rights are needed.
 - **Network.** The extension makes no network request of its own. Pictures load from your instances exactly as Fluxer loads them.
 - **Fluxing's network use.** Fluxing checks the GitHub releases of this repository once a day, and downloads one only when you click *Update*. See [its README](https://github.com/eurofutur/fluxing#privacy-and-safety).
 - **Tokens.** The extension never reads, stores or sends account tokens. From the app's account list it reads only the active account, the account order and the addresses of each instance.
-- **Rights.** It runs inside Fluxer with the same rights as Fluxer. Read the code before you install it: `extension/` is a handful of short files.
+- **Rights.** It runs inside Fluxer with the same rights as Fluxer. Read the code before you install it: `extension/` holds the main-process part (`main.cjs`, `cache.cjs`, `diagnostics.cjs`) and the page part, split by topic (`page-01-core.js` … `page-11-settings.js`, run in that order in one scope).
 - **Settings file.** The order of the groups, the hidden accounts and the display options are saved in `fluxer-multiguild.json` in the Fluxer profile directory (`~/.config/fluxer*/`).
 
 <details>
