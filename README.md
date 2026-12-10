@@ -49,10 +49,12 @@ Then start Fluxer. No administrator rights are needed.
 
 ## Use
 
-- Click a guild or a direct message of another account to switch to that account and open it.
-- Drag a group to move it. A bar shows where it will land.
-- Right click a group to hide its account. Right click in the guild column to show it again.
-- *Settings › Extensions › Multiguild* has the accounts, the display options and a diagnostic.
+- **Guilds.** Every account has a framed group in the guild column. Click a guild of another account to switch to that account and open it.
+- **Direct messages.** Unread ones of the other accounts appear at the top of the guild column. All of them are in the home page's list, sorted by last message with the active account's. The account picture is at the bottom left.
+- **Active account.** `@name` is shown in the title bar, next to the instance name.
+- **Friend requests.** *Add friend* says which account sends the request ("as @name"). Hover it to pick another account. *Pending* shows "on @account" on each request.
+- **Groups.** Drag a group to move it; a bar shows where it will land. Right click a group to hide its account. Right click in the guild column to show it again.
+- **Settings.** *Settings › Extensions › Multiguild* (gear icon) has the accounts, the display options and a diagnostic.
 
 ## Privacy and safety
 
