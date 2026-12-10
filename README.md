@@ -61,7 +61,7 @@ Then start Fluxer. No administrator rights are needed.
 - **Network.** The extension makes no network request of its own. Pictures load from your instances exactly as Fluxer loads them.
 - **Fluxing's network use.** Fluxing checks the GitHub releases of this repository once a day, and downloads one only when you click *Update*. See [its README](https://github.com/eurofutur/fluxing#privacy-and-safety).
 - **Tokens.** The extension never reads, stores or sends account tokens. From the app's account list it reads only the active account, the account order and the addresses of each instance.
-- **Rights.** It runs inside Fluxer with the same rights as Fluxer. Read the code before you install it: `extension/` holds the main-process part (`main.cjs`, `cache.cjs`, `diagnostics.cjs`) and the page part, split by topic (`page-01-core.js` … `page-11-settings.js`, run in that order in one scope).
+- **Rights.** It runs inside Fluxer with the same rights as Fluxer. Read the code before you install it: `extension/` holds the main-process part (`main.cjs`, `cache.cjs`, `diagnostics.cjs`) and the page part and its styles, split by topic (`page-01-core.js` … `page-11-settings.js`, `style-01-column.css` … `style-08-friends.css`, loaded in that order).
 - **Settings file.** The order of the groups, the hidden accounts and the display options are saved in `fluxer-multiguild.json` in the Fluxer profile directory (`~/.config/fluxer*/`).
 
 <details>

@@ -1,0 +1,430 @@
+/* fluxer-multiguild: switching account (loader, fade, waiting screen). */
+
+/* While the app passes from one account to another, its own guild rows are
+ * hidden: the plugin shows every account as a group during that time. */
+[data-fmg-moving] > :not(.fmg-host):has([data-guild-id]),
+[data-fmg-moving] > :not(.fmg-host):has([data-flx*='guild-folder-item']) {
+	display: none !important;
+}
+
+/* The app's top notice bar is kept hidden while the app changes account, when
+ * no bar was shown before: it would only flash and move the whole window. */
+html[data-fmg-hold-bar] [data-flx='app.guilds-layout.nagbar-stack'] {
+	display: none !important;
+}
+
+/* Loader on the clicked guild while the app changes account: a circle, and
+ * inside it a pie that fills clockwise from the top.
+ *
+ * The pie is two half discs that only rotate, each behind a half-circle window:
+ * the right one turns first, then the left one. Rotations run on the browser's
+ * own thread, so the pie stays fluid while the app is busy. It turns at a
+ * constant speed over the right half, then slows down and stops just before
+ * full; the loader is removed when the guild is loaded. */
+.fmg-guild.fmg-pending .fmg-icon {
+	filter: brightness(0.4);
+}
+.fmg-loader {
+	position: absolute;
+	z-index: 3;
+	box-sizing: border-box;
+	width: 1.625rem;
+	height: 1.625rem;
+	margin: -0.8125rem 0 0 -0.8125rem;
+	padding: 0.1875rem;
+	border: 0.125rem solid #fff;
+	border-radius: 50%;
+	pointer-events: none;
+}
+.fmg-pie {
+	position: relative;
+	display: block;
+	width: 100%;
+	height: 100%;
+	border-radius: 50%;
+	overflow: hidden;
+}
+.fmg-half {
+	position: absolute;
+	top: 0;
+	width: 50%;
+	height: 100%;
+	overflow: hidden;
+}
+.fmg-half-right {
+	left: 50%;
+}
+.fmg-half-left {
+	left: 0;
+}
+.fmg-half > i {
+	position: absolute;
+	top: 0;
+	width: 100%;
+	height: 100%;
+	background: #fff;
+	will-change: transform;
+	animation-duration: var(--fmg-duration, 2600ms);
+	animation-delay: var(--fmg-delay, 0ms);
+	animation-fill-mode: both;
+	animation-timing-function: linear;
+}
+.fmg-half-right > i {
+	left: -100%;
+	transform-origin: 100% 50%;
+	animation-name: fmg-pie-right;
+}
+.fmg-half-left > i {
+	left: 100%;
+	transform-origin: 0 50%;
+	animation-name: fmg-pie-left;
+}
+@keyframes fmg-pie-right {
+	0% {
+		transform: rotate(0deg);
+	}
+	22%,
+	100% {
+		transform: rotate(180deg);
+	}
+}
+@keyframes fmg-pie-left {
+	0%,
+	22% {
+		transform: rotate(0deg);
+		animation-timing-function: cubic-bezier(0.2, 0.75, 0.35, 1);
+	}
+	100% {
+		transform: rotate(165deg);
+	}
+}
+
+/* Changing account from a group: the page fades out in 0.125 s, stays hidden
+ * while the app passes through its intermediate pages, and fades in once the
+ * clicked guild is loaded. */
+[data-flx='app.guilds-layout.content-container'] {
+	transition: opacity 125ms linear;
+}
+html[data-fmg-fade] [data-flx='app.guilds-layout.content-container'] {
+	opacity: 0;
+	pointer-events: none;
+}
+
+/* The Fluxer app pauses every animation while its window is not focused. The
+ * plugin's small animations (loader, waiting screen, river, kayak and paddle) keep running. */
+html:not(#fmg-a):not(#fmg-b) .fmg-half > i,
+html:not(#fmg-a):not(#fmg-b) .fmg-splash,
+html:not(#fmg-a):not(#fmg-b) .fmg-splash * {
+	animation-play-state: running !important;
+}
+
+/* Waiting screen in the empty page while the app changes account, in the style
+ * of the app's "Choose an account" screen: a title, the account picture (a
+ * rounded square), the account name, the instance, and the waiting scene. */
+.fmg-splash {
+	position: fixed;
+	z-index: 50;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	color: var(--text-primary, #fff);
+	pointer-events: none;
+	/* Fades in while the page fades out. */
+	animation: fmg-splash-in 125ms linear both;
+}
+@keyframes fmg-splash-in {
+	from {
+		opacity: 0;
+	}
+}
+.fmg-splash-title {
+	margin-bottom: 1.75rem;
+	font-size: 1.75rem;
+	font-weight: 700;
+	line-height: 1.2;
+}
+.fmg-splash-picture {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 8.25rem;
+	height: 8.25rem;
+	border-radius: 1.75rem;
+	overflow: hidden;
+	background-color: var(--guilds-layout-item-bg, rgb(41, 38, 47));
+	font-size: 2.5rem;
+	font-weight: 600;
+}
+.fmg-splash-picture img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+.fmg-splash-name {
+	margin-top: 0.875rem;
+	font-size: 1rem;
+	font-weight: 700;
+}
+.fmg-splash-host {
+	margin-top: 0.125rem;
+	font-size: 0.8125rem;
+	color: var(--text-tertiary, #9b9ba6);
+}
+/* The dots are placed after the word, outside the flow, so the word stays centred. */
+.fmg-dots {
+	position: absolute;
+	left: 100%;
+	padding-left: 0.0625rem;
+	white-space: nowrap;
+}
+.fmg-dots > i {
+	animation: 1.2s step-end infinite;
+}
+.fmg-dots > i:nth-child(2) {
+	animation-name: fmg-dot-2;
+}
+.fmg-dots > i:nth-child(3) {
+	animation-name: fmg-dot-3;
+}
+@keyframes fmg-dot-2 {
+	0% {
+		opacity: 0;
+	}
+	33.3% {
+		opacity: 1;
+	}
+}
+@keyframes fmg-dot-3 {
+	0% {
+		opacity: 0;
+	}
+	66.6% {
+		opacity: 1;
+	}
+}
+.fmg-splash-note {
+	position: relative;
+	margin-top: 0.625rem;
+	font-size: 0.8125rem;
+	font-style: italic;
+	color: var(--text-tertiary, #9b9ba6);
+}
+/* Waiting scene, as wide as the account picture (8.25rem). In order:
+ *   0 s      the Fluxer mark (two waves on a rounded square) is there;
+ *   0.1 s    the kayak drops into it from above, fading in;
+ *   0.4 s    it lands: a few drops splash;
+ *   0.5 s    it paddles, staying in the centre, while the square widens to
+ *            the full width and the waves move.
+ * The square is the overlap of two clipping boxes that slide apart: the first
+ * gives the left edge, the second the right edge. The blue is the background
+ * of the second box, so it shows even if an animation does not run. */
+.fmg-scene {
+	--fmg-ease: cubic-bezier(0.45, 0, 0.55, 1);
+	position: relative;
+	width: 8.25rem;
+	height: 4rem;
+	margin-top: 1.75rem;
+}
+.fmg-scene span,
+.fmg-scene i {
+	display: block;
+	position: absolute;
+}
+.fmg-logo {
+	inset: 0;
+}
+.fmg-clip-left {
+	top: 0;
+	left: 2.125rem;
+	width: 8.25rem;
+	height: 4rem;
+	border-radius: 1.125rem 0 0 1.125rem;
+	overflow: hidden;
+	will-change: transform;
+	animation: fmg-widen-left 0.9s var(--fmg-ease) 0.5s both;
+}
+.fmg-clip-right {
+	top: 0;
+	left: -4.25rem;
+	width: 8.25rem;
+	height: 4rem;
+	border-radius: 0 1.125rem 1.125rem 0;
+	overflow: hidden;
+	background: #4641d9;
+	will-change: transform;
+	animation: fmg-widen-right 0.9s var(--fmg-ease) 0.5s both;
+}
+.fmg-water {
+	top: 0;
+	left: 0;
+	width: 12.5rem;
+	height: 4rem;
+	background: #4641d9;
+	will-change: transform;
+	animation: fmg-widen-left 0.9s var(--fmg-ease) 0.5s both;
+}
+.fmg-waves {
+	position: absolute;
+	top: 0;
+	left: -1.5rem;
+	width: 15rem;
+	height: 4rem;
+	will-change: transform;
+	animation: fmg-waves 1.2s linear 0.5s infinite;
+}
+/* The kayak stays in the centre: place > drop (from above) > rocking > boat and paddle. */
+.fmg-travel {
+	top: 0.8125rem;
+	left: 3.125rem;
+	width: 2rem;
+	height: 1.375rem;
+}
+.fmg-drop {
+	inset: 0;
+	will-change: transform, opacity;
+	animation: fmg-drop 0.36s 0.1s both;
+}
+.fmg-kayak {
+	inset: 0;
+	transform-origin: 50% 80%;
+	will-change: transform;
+	animation: fmg-kayak 1.4s var(--fmg-ease) 0.46s infinite alternate both;
+}
+.fmg-boat,
+.fmg-paddle {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+}
+/* The paddle turns around the paddler's hands: one blade in the water, then the other. */
+.fmg-paddle {
+	transform-origin: 50% 47.7%;
+	will-change: transform;
+	animation: fmg-paddle 0.42s var(--fmg-ease) 0.5s infinite alternate both;
+}
+/* Splash: five drops that fly up and out from the landing point, then fade. */
+.fmg-drops {
+	left: 1rem;
+	top: 1.25rem;
+}
+.fmg-drops > i {
+	width: 0.25rem;
+	height: 0.25rem;
+	margin: -0.125rem;
+	border-radius: 50%;
+	background: #fff;
+	opacity: 0;
+	will-change: transform, opacity;
+	animation: 0.5s cubic-bezier(0.2, 0.7, 0.4, 1) 0.4s both;
+}
+.fmg-drops > i:nth-child(1) {
+	animation-name: fmg-splash-1;
+}
+.fmg-drops > i:nth-child(2) {
+	animation-name: fmg-splash-2;
+}
+.fmg-drops > i:nth-child(3) {
+	animation-name: fmg-splash-3;
+}
+.fmg-drops > i:nth-child(4) {
+	animation-name: fmg-splash-4;
+}
+.fmg-drops > i:nth-child(5) {
+	animation-name: fmg-splash-5;
+}
+@keyframes fmg-widen-left {
+	to {
+		transform: translateX(-2.125rem);
+	}
+}
+@keyframes fmg-widen-right {
+	to {
+		transform: translateX(4.25rem);
+	}
+}
+@keyframes fmg-waves {
+	to {
+		transform: translateX(1.3333rem);
+	}
+}
+@keyframes fmg-drop {
+	0% {
+		opacity: 0;
+		transform: translateY(-3rem);
+		animation-timing-function: cubic-bezier(0.5, 0, 1, 0.7);
+	}
+	40% {
+		opacity: 1;
+	}
+	75% {
+		transform: translateY(0.28rem);
+		animation-timing-function: cubic-bezier(0.2, 0.6, 0.4, 1);
+	}
+	100% {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+@keyframes fmg-kayak {
+	from {
+		transform: translateY(0.05rem) rotate(-5deg);
+	}
+	to {
+		transform: translateY(-0.05rem) rotate(5deg);
+	}
+}
+@keyframes fmg-paddle {
+	from {
+		transform: rotate(-52deg);
+	}
+	to {
+		transform: rotate(-4deg);
+	}
+}
+@keyframes fmg-splash-1 {
+	0% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+		transform: translate(-1.2rem, -0.7rem);
+	}
+}
+@keyframes fmg-splash-2 {
+	0% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+		transform: translate(-0.6rem, -1.15rem);
+	}
+}
+@keyframes fmg-splash-3 {
+	0% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+		transform: translate(0.1rem, -1.3rem);
+	}
+}
+@keyframes fmg-splash-4 {
+	0% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+		transform: translate(0.7rem, -1.1rem);
+	}
+}
+@keyframes fmg-splash-5 {
+	0% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+		transform: translate(1.25rem, -0.65rem);
+	}
+}

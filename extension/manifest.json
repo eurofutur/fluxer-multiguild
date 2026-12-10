@@ -18,7 +18,16 @@
 		"page-10-wiring.js",
 		"page-11-settings.js"
 	],
-	"style": "style.css",
+	"style": [
+		"style-01-column.css",
+		"style-02-menu.css",
+		"style-03-switch.css",
+		"style-04-settings.css",
+		"style-05-dm-list.css",
+		"style-06-title-bar.css",
+		"style-07-add-friend.css",
+		"style-08-friends.css"
+	],
 	"icon": "icon.svg",
 	"diagnostics": "diagnostics.cjs",
 	"files": [
@@ -36,7 +45,14 @@
 		"page-09-render.js",
 		"page-10-wiring.js",
 		"page-11-settings.js",
-		"style.css",
-		"icon.svg"
+		"icon.svg",
+		"style-01-column.css",
+		"style-02-menu.css",
+		"style-03-switch.css",
+		"style-04-settings.css",
+		"style-05-dm-list.css",
+		"style-06-title-bar.css",
+		"style-07-add-friend.css",
+		"style-08-friends.css"
 	]
 }

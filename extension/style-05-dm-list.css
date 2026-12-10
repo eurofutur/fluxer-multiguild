@@ -1,0 +1,36 @@
+/* fluxer-multiguild: the other accounts' direct messages in the app's list. */
+
+/* Direct messages of the other accounts in the app's direct message list. The
+ * rows use the app's own classes; these rules only add what the app's rows get
+ * from its own components (picture size, unread mark, account picture). */
+.fmg-dm-row .fmg-dm-avatar > .fmg-icon:not(.fmg-mark) {
+	width: 2rem;
+	height: 2rem;
+	font-size: 0.75rem;
+}
+.fmg-dm-row .fmg-dm-avatar > .fmg-icon.fmg-mark {
+	left: -0.25rem;
+	bottom: -0.1875rem;
+	width: 0.875rem;
+	height: 0.875rem;
+	font-size: 0.4375rem;
+	box-shadow: 0 0 0 0.125rem var(--background-secondary, rgb(28, 27, 32));
+}
+.fmg-dm-row > div {
+	position: relative;
+}
+.fmg-dm-unread-mark {
+	position: absolute;
+	top: 50%;
+	left: -0.75rem;
+	width: 0.25rem;
+	height: 0.5rem;
+	margin-top: -0.25rem;
+	border-radius: 0 0.25rem 0.25rem 0;
+	background: var(--text-primary, #fff);
+}
+.fmg-badge.fmg-dm-badge {
+	position: static;
+	flex: none;
+	margin-inline-start: auto;
+}
