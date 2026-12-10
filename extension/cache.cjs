@@ -56,6 +56,8 @@ function assertSchema(db) {
 const DM_TYPES = [1, 3];
 const DMS_PER_ACCOUNT = 100;
 const RECIPIENTS_PER_DM = 10;
+const FRIENDS_PER_ACCOUNT = 500;
+const REQUESTS_PER_ACCOUNT = 100;
 
 function text(value) {
 	return typeof value === 'string' && value.length > 0 ? value : null;
@@ -68,6 +70,16 @@ function cleanUser(value) {
 	return {id, username: text(value.username), globalName: text(value.global_name ?? value.globalName), avatar: text(value.avatar)};
 }
 
+/** A user by id, from the cached user rows; a bare user when the cache has none. */
+function lookupUser(db, accountKey, userId) {
+	const row = db.prepare(`SELECT value FROM rows WHERE account_key = ? AND entity = 'user' AND key = ?`).get(accountKey, userId);
+	return cleanUser(parseJson(row?.value ?? 'null', null)) ?? {id: userId, username: null, globalName: null, avatar: null};
+}
+
+function displayName(user) {
+	return user.globalName || user.username || '';
+}
+
 /**
  * The direct messages (one person or a group) of every account, newest first:
  * {channelId, type, name, icon, lastMessageId, recipients}. Read from the
@@ -77,7 +89,6 @@ function readDirectMessages(db, accounts) {
 	const rows = db
 		.prepare(`SELECT account_key, key, value FROM rows WHERE entity = 'channel' AND json_extract(value, '$.type') IN (${DM_TYPES.join(', ')})`)
 		.all();
-	const userRow = db.prepare(`SELECT value FROM rows WHERE account_key = ? AND entity = 'user' AND key = ?`);
 	for (const row of rows) {
 		const account = accounts.get(row.account_key);
 		const channel = parseJson(row.value, null);
@@ -85,10 +96,7 @@ function readDirectMessages(db, accounts) {
 		const recipients = [];
 		for (const entry of Array.isArray(channel.recipients) ? channel.recipients.slice(0, RECIPIENTS_PER_DM) : []) {
 			let user = typeof entry === 'object' ? cleanUser(entry) : null;
-			if (!user && (typeof entry === 'string' || typeof entry === 'number')) {
-				const cached = userRow.get(row.account_key, String(entry));
-				user = cleanUser(parseJson(cached?.value ?? 'null', null)) ?? {id: String(entry), username: null, globalName: null, avatar: null};
-			}
+			if (!user && (typeof entry === 'string' || typeof entry === 'number')) user = lookupUser(db, row.account_key, String(entry));
 			if (user && user.id !== account.user.id) recipients.push(user);
 		}
 		account.dms.push({
@@ -116,7 +124,6 @@ function readFriendRequests(db, accounts) {
 	const rows = db
 		.prepare(`SELECT account_key, key, value FROM rows WHERE entity = 'relationship' AND json_extract(value, '$.type') IN (3, 4)`)
 		.all();
-	const userRow = db.prepare(`SELECT value FROM rows WHERE account_key = ? AND entity = 'user' AND key = ?`);
 	for (const row of rows) {
 		const account = accounts.get(row.account_key);
 		const relationship = parseJson(row.value, null);
@@ -124,8 +131,10 @@ function readFriendRequests(db, accounts) {
 		if (!account || !direction) continue;
 		const userId = String(relationship.id ?? row.key);
 		const embedded = typeof relationship.user === 'object' ? cleanUser(relationship.user) : null;
-		const user = embedded ?? cleanUser(parseJson(userRow.get(row.account_key, userId)?.value ?? 'null', null)) ?? {id: userId, username: null, globalName: null, avatar: null};
-		account.requests.push({userId, direction, user});
+		account.requests.push({userId, direction, user: embedded ?? lookupUser(db, row.account_key, userId)});
+	}
+	for (const account of accounts.values()) {
+		account.requests = account.requests.sort((a, b) => displayName(a.user).localeCompare(displayName(b.user))).slice(0, REQUESTS_PER_ACCOUNT);
 	}
 }
 
@@ -137,7 +146,6 @@ const STATUSES = new Set(['online', 'idle', 'dnd', 'offline', 'invisible']);
  */
 function readFriends(db, accounts) {
 	const rows = db.prepare(`SELECT account_key, key, value FROM rows WHERE entity = 'relationship' AND json_extract(value, '$.type') = 1`).all();
-	const userRow = db.prepare(`SELECT value FROM rows WHERE account_key = ? AND entity = 'user' AND key = ?`);
 	const presenceRow = db.prepare(`SELECT json_extract(value, '$.status') AS status FROM rows WHERE account_key = ? AND entity = 'presence' AND key = ?`);
 	for (const row of rows) {
 		const account = accounts.get(row.account_key);
@@ -145,11 +153,12 @@ function readFriends(db, accounts) {
 		if (!account || !relationship) continue;
 		const userId = String(relationship.id ?? row.key);
 		const embedded = typeof relationship.user === 'object' ? cleanUser(relationship.user) : null;
-		const user = embedded ?? cleanUser(parseJson(userRow.get(row.account_key, userId)?.value ?? 'null', null)) ?? {id: userId, username: null, globalName: null, avatar: null};
 		const status = presenceRow.get(row.account_key, userId)?.status;
-		account.friends.push({userId, user, status: STATUSES.has(status) ? status : 'offline'});
+		account.friends.push({userId, user: embedded ?? lookupUser(db, row.account_key, userId), status: STATUSES.has(status) ? status : 'offline'});
 	}
-	for (const account of accounts.values()) account.friends.sort((a, b) => (a.user.globalName || a.user.username || '').localeCompare(b.user.globalName || b.user.username || ''));
+	for (const account of accounts.values()) {
+		account.friends = account.friends.sort((a, b) => displayName(a.user).localeCompare(displayName(b.user))).slice(0, FRIENDS_PER_ACCOUNT);
+	}
 }
 
 /** Builds the account list from an open database handle (node:sqlite DatabaseSync). */
