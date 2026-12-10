@@ -260,27 +260,25 @@ function compareIds(a, b) {
 const DM_LIST_SELECTOR = '[data-flx="channel.direct-message.dm-list.dm-channel-list"]';
 const TITLEBAR_SELECTOR = '[data-flx="app.native-titlebar.left"]';
 
+/** The hash that the app appends to the classes of one of its style modules, found in its style sheets. */
+function styleHash(pattern) {
+	for (const sheet of document.styleSheets) {
+		let rules = [];
+		try {
+			rules = sheet.cssRules;
+		} catch {}
+		for (const rule of rules) {
+			const match = pattern.exec(rule.selectorText ?? '');
+			if (match) return match[1];
+		}
+	}
+	return null;
+}
+
 let dmClassHash;
 /** The app's class for a part of a direct message row, e.g. "dmItemName". */
 function dmClass(name) {
-	if (dmClassHash === undefined) {
-		dmClassHash = null;
-		const pattern = /DirectMessageList\\?\.module__dmItem___([A-Za-z0-9]+)/;
-		for (const sheet of document.styleSheets) {
-			let rules = [];
-			try {
-				rules = sheet.cssRules;
-			} catch {}
-			for (const rule of rules) {
-				const match = pattern.exec(rule.selectorText ?? '');
-				if (match) {
-					dmClassHash = match[1];
-					break;
-				}
-			}
-			if (dmClassHash) break;
-		}
-	}
+	if (dmClassHash === undefined) dmClassHash = styleHash(/DirectMessageList\\?\.module__dmItem___([A-Za-z0-9]+)/);
 	return dmClassHash ? `DirectMessageList.module__${name}___${dmClassHash}` : '';
 }
 
@@ -589,28 +587,139 @@ function showAccountPicker(label) {
 	picker.style.transformOrigin = `50% ${Math.round(box.top + box.height / 2 - top)}px`;
 }
 
-// --- Pending friend requests: "name on @account" ---
+// --- Pending friend requests: "name on @account", and the requests of the other accounts ---
 
 const PENDING_SELECTOR = '[data-flx="channel.friends.views.pending-friends-view.pending-view-container"]';
+const PENDING_TAB_SELECTOR = '[id="dm-friends-tab-pending"][aria-selected="true"]';
+const FRIENDS_BODY_SELECTOR = '[data-flx="channel.direct-message.dm-friends-view.tab-body"]';
 const FRIEND_NAME_ROW_SELECTOR = '[data-flx="channel.friends.friend-list-item.friend-name-row"]';
 
+let friendClassHash;
+/** The app's class for a part of a friend row, e.g. "friendName". */
+function friendClass(name) {
+	if (friendClassHash === undefined) friendClassHash = styleHash(/FriendListItem\\?\.module__friendListItem___([A-Za-z0-9]+)/);
+	return friendClassHash ? `FriendListItem.module__${name}___${friendClassHash}` : '';
+}
+let sectionClassHash;
+function sectionClass(name) {
+	if (sectionClassHash === undefined) sectionClassHash = styleHash(/FriendsListSection\\?\.module__sectionTitle___([A-Za-z0-9]+)/);
+	return sectionClassHash ? `FriendsListSection.module__${name}___${sectionClassHash}` : '';
+}
+
+function onLabel(account) {
+	const label = document.createElement('span');
+	label.className = 'fmg-on';
+	label.textContent = `${say('sur', 'on')} @${account.user.username || accountName(account)}`;
+	label.title = accountLabel(account);
+	return label;
+}
+
+/** A pending request of another account, drawn like the app's own rows (without their buttons). */
+function requestRow(account, request) {
+	const row = document.createElement('div');
+	row.className = `${friendClass('friendListItem')} fmg-request`;
+	row.setAttribute('role', 'button');
+	row.tabIndex = 0;
+	const name = request.user.globalName || request.user.username || '?';
+	row.title = say(`Ouvrir les demandes de ${accountLabel(account)}`, `Open the requests of ${accountLabel(account)}`);
+	const open = () => {
+		const pendingTab = () => document.querySelector('[id="dm-friends-tab-pending"]')?.click();
+		openRoute(account, `${account.accountKey}\n@me\npending`, '/channels/@me', '/channels/@me', pendingTab);
+	};
+	if (state.internals) {
+		row.addEventListener('click', open);
+		row.addEventListener('keydown', (event) => {
+			if (event.key === 'Enter' || event.key === ' ') {
+				event.preventDefault();
+				open();
+			}
+		});
+	}
+	const info = document.createElement('div');
+	info.className = friendClass('friendInfo') || 'fmg-request-info';
+	const picture = image(mediaUrl(account.accountKey, 'avatars', request.user.id, request.user.avatar, 64), acronym(name).slice(0, 2));
+	picture.classList.add('fmg-request-picture');
+	const details = document.createElement('div');
+	details.className = friendClass('friendDetails');
+	const nameRow = document.createElement('div');
+	nameRow.className = friendClass('friendNameRow');
+	const nameText = document.createElement('span');
+	nameText.className = friendClass('friendName');
+	nameText.textContent = name;
+	nameRow.append(nameText);
+	if (request.user.username && request.user.username !== name) {
+		const tag = document.createElement('span');
+		tag.className = friendClass('friendTag');
+		tag.textContent = request.user.username;
+		nameRow.append(tag);
+	}
+	nameRow.append(onLabel(account));
+	const sub = document.createElement('span');
+	sub.className = friendClass('friendSubtext');
+	sub.textContent = request.direction === 'incoming' ? say('Demande reçue', 'Incoming friend request') : say('Demande envoyée', 'Outgoing friend request');
+	details.append(nameRow, sub);
+	info.append(picture, details);
+	row.append(info);
+	return row;
+}
+
+function requestsSection(account) {
+	const box = document.createElement('div');
+	box.className = 'fmg-requests';
+	box.dataset.fmgAccount = account.accountKey;
+	const title = document.createElement('div');
+	title.className = sectionClass('sectionTitle') || 'fmg-requests-title';
+	title.textContent = `${say('En attente sur', 'Pending on')} @${account.user.username || accountName(account)} — ${account.requests.length}`;
+	const content = document.createElement('div');
+	content.className = sectionClass('sectionContent');
+	for (const request of account.requests) content.append(requestRow(account, request));
+	box.append(title, content);
+	return box;
+}
+
 function renderPendingAccount() {
+	const active = activeAccountKey();
+	const account = state.accounts.find((item) => item.accountKey === active);
+	const tabOpen = Boolean(document.querySelector(PENDING_TAB_SELECTOR));
 	const view = document.querySelector(PENDING_SELECTOR);
-	const account = state.accounts.find((item) => item.accountKey === activeAccountKey());
-	const show = view && account && state.accounts.length >= 2;
+	const show = tabOpen && account && state.accounts.length >= 2;
+
+	// "on @account" after each request of the active account.
 	const text = account ? `${say('sur', 'on')} @${account.user.username || accountName(account)}` : '';
-	for (const old of document.querySelectorAll('.fmg-on')) {
-		if (!show || !view.contains(old) || old.textContent !== text) old.remove();
+	for (const old of document.querySelectorAll(`${PENDING_SELECTOR} .fmg-on`)) {
+		if (!show || old.textContent !== text) old.remove();
 	}
-	if (!show) return;
-	for (const row of view.querySelectorAll(FRIEND_NAME_ROW_SELECTOR)) {
-		if (row.querySelector(':scope > .fmg-on')) continue;
-		const label = document.createElement('span');
-		label.className = 'fmg-on';
-		label.textContent = text;
-		label.title = accountLabel(account);
-		row.append(label);
+	if (show && view) {
+		for (const row of view.querySelectorAll(FRIEND_NAME_ROW_SELECTOR)) {
+			if (!row.querySelector(':scope > .fmg-on')) row.append(onLabel(account));
+		}
 	}
+
+	// The pending requests of the other accounts, one section per account, after the app's own.
+	const others = show
+		? state.accounts.filter((item) => item.accountKey !== active && !isHidden(item.accountKey) && (item.requests?.length ?? 0) > 0)
+		: [];
+	let host = document.querySelector('.fmg-requests-host');
+	const body = document.querySelector(FRIENDS_BODY_SELECTOR);
+	if (others.length === 0 || !body) {
+		host?.remove();
+		delete body?.dataset.fmgRequests;
+		return;
+	}
+	// The app's "no pending requests" message fills the whole tab: it is hidden
+	// while there are requests to show on the other accounts.
+	body.dataset.fmgRequests = '';
+	if (!host) {
+		host = document.createElement('div');
+		host.className = 'fmg-requests-host';
+	}
+	const nodes = others.map((item) =>
+		reuse(`requests\n${item.accountKey}`, JSON.stringify([Boolean(state.internals), mediaEndpoint(item.accountKey), item.requests, friendClass('friendListItem')]), () => requestsSection(item)),
+	);
+	setChildren(host, nodes);
+	// Inside the app's scroller when its list is there, else at the end of the tab body.
+	const container = view ?? body;
+	if (host.parentElement !== container) container.append(host);
 }
 
 // --- Rendering ---
@@ -1518,14 +1627,14 @@ function schedule() {
 // means the user never sees the column between two states.
 // Only changes of the guild column matter; the rest of the page is ignored.
 // Also watched: the direct message list and the title bar, which the extension fills too.
-const WATCHED = `${LIST_SELECTOR}, ${DM_LIST_SELECTOR}, ${TITLEBAR_SELECTOR}, ${ADD_FRIEND_TITLE_SELECTOR}, ${PENDING_SELECTOR}`;
+const WATCHED = `${LIST_SELECTOR}, ${DM_LIST_SELECTOR}, ${TITLEBAR_SELECTOR}, ${ADD_FRIEND_TITLE_SELECTOR}, ${FRIENDS_BODY_SELECTOR}`;
 function touchesColumn(mutation) {
 	const target = mutation.target;
 	if (!(target instanceof Element)) return false;
-	if (target.closest('.fmg-host, .fmg-frame, .fmg-loader, .fmg-dm-row, .fmg-header-account, .fmg-as, .fmg-on')) return false;
-	if (target.closest(COLUMN_SELECTOR) || target.closest(DM_LIST_SELECTOR) || target.closest(TITLEBAR_SELECTOR) || target.closest(PENDING_SELECTOR)) return true;
+	if (target.closest('.fmg-host, .fmg-frame, .fmg-loader, .fmg-dm-row, .fmg-header-account, .fmg-as, .fmg-on, .fmg-requests-host')) return false;
+	if (target.closest(`${COLUMN_SELECTOR}, ${DM_LIST_SELECTOR}, ${TITLEBAR_SELECTOR}, ${FRIENDS_BODY_SELECTOR}`)) return true;
 	for (const node of mutation.addedNodes) {
-		if (node instanceof Element && !node.matches('.fmg-dm-row, .fmg-header-account, .fmg-as, .fmg-on') && (node.matches(WATCHED) || node.querySelector(WATCHED))) return true;
+		if (node instanceof Element && !node.matches('.fmg-dm-row, .fmg-header-account, .fmg-as, .fmg-on, .fmg-requests-host') && (node.matches(WATCHED) || node.querySelector(WATCHED))) return true;
 	}
 	return false;
 }
