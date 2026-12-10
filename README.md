@@ -46,7 +46,7 @@ Then start Fluxer. No administrator rights are needed.
 - No network request of its own, no telemetry, no remote code, no automatic update. Guild icons load from your instances exactly as Fluxer loads them.
 - The plugin never reads, stores or sends account tokens. From the app's account list it reads only the active account, the account order and the addresses of each instance.
 - The plugin runs inside Fluxer with the same rights as Fluxer. Read the code before you install it: `plugin/` is four short files.
-- The order of the groups is saved in `fluxer-multiguild.json` in the Fluxer profile directory (`~/.config/fluxer*/`).
+- The order of the groups and the hidden accounts are saved in `fluxer-multiguild.json` in the Fluxer profile directory (`~/.config/fluxer*/`).
 - Logs are in `~/.local/state/fluxer-multiguild/` (Windows: `%LOCALAPPDATA%\fluxer-multiguild\logs`). They contain no account data.
 
 <details>
@@ -57,7 +57,7 @@ Then start Fluxer. No administrator rights are needed.
 3. **Pacman hook.** On Arch-based systems, a hook puts the shim back after each Fluxer package update. On other distributions, and for a Fluxer in your own directory, run `./install.sh` again after a Fluxer update.
 4. **Data.** The desktop app already keeps the guild list of every background account in a local cache (`account-engine-cache.sqlite3` in the Fluxer profile). The plugin opens this file read-only.
 5. **Display.** The plugin adds its groups to the guild column. It finds the column through the `data-flx` attributes that Fluxer publishes for themes.
-6. **Order.** The app page has no web storage, so the page sends the order of the groups to the main-process side of the plugin, which writes it to the profile directory.
+6. **Order.** The app page has no web storage, so the page sends the order of the groups and the hidden accounts to the main-process side of the plugin, which writes it to the profile directory. Right click on a group hides its account; right click in the guild column shows it again.
 7. **Click.** Once the app has fully started, the plugin calls the app's own "switch to another account and open this page" function. It finds this function by source path through the `module-map.json` file that ships with each Fluxer build, so it follows the daily interface updates.
 
 </details>
