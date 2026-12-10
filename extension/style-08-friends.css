@@ -1,0 +1,105 @@
+/* fluxer-multiguild: the friends view (Online, All, Pending) and its account filter. */
+
+/* Friends view: "name on user@instance". The label gives way before the name does. */
+.fmg-on {
+	flex: 0 1 auto;
+	min-width: 3rem;
+	margin-inline-start: 0.375rem;
+	overflow: hidden;
+	color: var(--text-tertiary, #9b9ba6);
+	font-size: 0.75rem;
+	font-weight: 500;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+[data-flx='channel.friends.friend-list-item.friend-name-row']:has(> .fmg-on) > [data-flx='channel.friends.friend-list-item.friend-name'] {
+	flex-shrink: 0;
+	max-width: 55%;
+}
+.fmg-friends-host {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+	padding-top: 1rem;
+}
+/* Alone in the tab (the app's list is empty or hidden): the app's own side padding. */
+[data-flx='channel.direct-message.dm-friends-view.tab-body'] > .fmg-friends-host {
+	padding: 1rem 1.5rem 1.5rem;
+}
+.fmg-friend.fmg-active {
+	cursor: pointer;
+}
+.fmg-icon.fmg-friend-picture {
+	position: relative;
+	flex: none;
+	width: 2.25rem;
+	height: 2.25rem;
+	overflow: visible;
+	font-size: 0.8125rem;
+}
+.fmg-icon.fmg-friend-picture img {
+	border-radius: 50%;
+}
+/* Presence dot, like the app's: green, yellow, red, grey. */
+.fmg-status {
+	position: absolute;
+	right: -0.0625rem;
+	bottom: -0.0625rem;
+	width: 0.75rem;
+	height: 0.75rem;
+	border-radius: 50%;
+	box-shadow: 0 0 0 0.1875rem var(--background-primary, rgb(28, 27, 32));
+	background: var(--status-offline, #80848e);
+}
+.fmg-status[data-status='online'] {
+	background: var(--status-online, #23a55a);
+}
+.fmg-status[data-status='idle'] {
+	background: var(--status-idle, #f0b232);
+}
+.fmg-status[data-status='dnd'] {
+	background: var(--status-danger, #e5484d);
+}
+/* The app's "nobody here" message, and its own rows when another account is picked. */
+[data-fmg-sections] > [data-flx='channel.friends.empty-state-view.container'],
+[data-fmg-filter='other'] [data-flx='channel.friends.views.friends-list.friends-list-container'] > :not(.fmg-friends-host),
+[data-fmg-filter='other'] [data-flx='channel.friends.views.pending-friends-view.pending-view-container'] > :not(.fmg-friends-host) {
+	display: none;
+}
+[data-fmg-sections] {
+	overflow-y: auto !important;
+}
+
+/* The account filter under the search box. */
+.fmg-filter {
+	display: flex;
+	padding: 0 1.5rem 0.5rem;
+}
+.fmg-filter-button {
+	all: unset;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	padding: 0.25rem 0.625rem;
+	border-radius: 999px;
+	background: var(--background-modifier-accent, rgba(255, 255, 255, 0.08));
+	color: var(--text-primary-muted, #b5bac1);
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	cursor: pointer;
+}
+.fmg-filter-button:hover,
+.fmg-filter-button:focus-visible {
+	background: var(--background-modifier-hover, rgba(255, 255, 255, 0.12));
+	color: var(--text-primary, #fff);
+}
+.fmg-filter-icon svg,
+.fmg-filter-chevron svg {
+	display: block;
+	width: 0.875rem;
+	height: 0.875rem;
+}
+.fmg-menu-item[aria-current='true'] {
+	background-color: var(--surface-interactive-selected-bg, var(--background-modifier-selected, rgba(255, 255, 255, 0.08)));
+}

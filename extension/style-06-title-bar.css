@@ -1,0 +1,14 @@
+/* fluxer-multiguild: the active account in the title bar. */
+
+/* The active account in the window title bar, next to "Fluxer". */
+.fmg-header-account {
+	margin-inline-start: 0.625rem;
+	overflow: hidden;
+	color: var(--text-tertiary, #9b9ba6);
+	font-size: 0.75rem;
+	font-weight: 600;
+	line-height: 1rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	pointer-events: none;
+}
