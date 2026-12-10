@@ -9,23 +9,23 @@ Unofficial extension for the official Fluxer desktop app, built on Fluxing
 (https://github.com/eurofutur/fluxing, a git submodule in `fluxing/`). Linux is
 supported; Windows is experimental (see the end). The repository is
 https://github.com/eurofutur/fluxer-multiguild. The only entry points are
-`install.sh`, `uninstall.sh` and `doctor.sh`. Do not edit the files of the
+`scripts/install.sh`, `scripts/uninstall.sh` and `scripts/doctor.sh`. Do not edit the files of the
 Fluxer package by hand.
 
 ## Install (Linux)
 
 1. Clone with `git clone --recursive …`, or in an existing clone run
    `git pull --recurse-submodules` (the install script also fetches the submodule if it is empty).
-2. Run `./install.sh --all` from it. Do not run it as root.
+2. Run `scripts/install.sh --all` from it. Do not run it as root.
    - Without a terminal there is no menu: every Fluxer install found is used.
-   - To install for some installs only, pass their directories: `./install.sh /usr/lib/fluxer`.
-   - To see what would be done and change nothing: `./install.sh --all --dry-run`.
+   - To install for some installs only, pass their directories: `scripts/install.sh /usr/lib/fluxer`.
+   - To see what would be done and change nothing: `scripts/install.sh --all --dry-run`.
    - A fluxer-multiguild 1.0 installation is taken over; its settings are kept.
 3. The script asks for `sudo` once when the shim must be put in a system-wide
    Fluxer. If you cannot type the password, the script prints the exact
-   `sudo …/fluxing/install.sh --system …` command and exits with code 3. Ask
+   `sudo …/fluxing/scripts/install.sh --system …` command and exits with code 3. Ask
    the user to run that command.
-4. Run `./doctor.sh`. It must end with `Result: everything looks fine.`
+4. Run `scripts/doctor.sh`. It must end with `Result: everything looks fine.`
 5. Tell the user to quit Fluxer completely (tray icon > Quit) and start it again.
    Extensions load at start only. They appear in Settings › App settings › Extensions.
 
@@ -34,27 +34,27 @@ The extension shows something only when at least two accounts are signed in.
 ## Update
 
 In the app: Settings › Extensions › Multiguild › Update, then Restart.
-From the repository: `git pull --recurse-submodules && ./install.sh --all`, then
+From the repository: `git pull --recurse-submodules && scripts/install.sh --all`, then
 restart Fluxer. No `sudo` is needed when the shim is already current.
 
 ## Check
 
-Run `./doctor.sh` and report its lines that start with `FAIL`.
+Run `scripts/doctor.sh` and report its lines that start with `FAIL`.
 The log is in `~/.local/state/fluxing/`.
 
 ## Remove
 
-Run `./uninstall.sh`. It removes the extension; when no other Fluxing extension
+Run `scripts/uninstall.sh`. It removes the extension; when no other Fluxing extension
 is left, it also puts the original app file back and removes Fluxing. To turn
 Fluxing off for one launch only, start Fluxer with `FLUXING=0`.
 
 ## Problems
 
-- No groups appear: run `./doctor.sh`; check that two accounts are signed in and
+- No groups appear: run `scripts/doctor.sh`; check that two accounts are signed in and
   that the extension is on in Settings › Extensions; restart Fluxer completely.
 - Fluxer shows "Failed to start": tell the user not to press Reset. Quit Fluxer
   and start it again. If it happens again, start it with `FLUXING=0`,
-  run `./uninstall.sh`, and open an issue.
+  run `scripts/uninstall.sh`, and open an issue.
 
 ## Windows (experimental)
 
