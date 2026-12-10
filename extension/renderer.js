@@ -446,7 +446,7 @@ function renderAddFriendAccount() {
 	if (state.internals) {
 		label.classList.add('fmg-as-switch');
 		label.addEventListener('mouseenter', () => showAccountPicker(label));
-		label.addEventListener('mouseleave', () => hideAccountPicker(false));
+		label.addEventListener('mouseleave', (event) => leaveTowardsPicker(event));
 	}
 	title.append(label);
 }
@@ -456,15 +456,80 @@ function renderAddFriendAccount() {
 // request from another account: the app switches to it and the page comes back.
 
 let pickerTimer = null;
+let pickerAim = null;
+
+function stopAiming() {
+	if (!pickerAim) return;
+	document.removeEventListener('pointermove', pickerAim, true);
+	pickerAim = null;
+}
 
 function hideAccountPicker(now) {
 	clearTimeout(pickerTimer);
 	const close = () => {
+		stopAiming();
 		document.querySelector('.fmg-picker')?.remove();
 		document.querySelector('.fmg-as-open')?.classList.remove('fmg-as-open');
 	};
 	if (now) close();
 	else pickerTimer = setTimeout(close, 180);
+}
+
+/** True when point p is inside the triangle a, b, c. */
+function inTriangle(p, a, b, c) {
+	const side = (u, v, w) => (u.x - w.x) * (v.y - w.y) - (v.x - w.x) * (u.y - w.y);
+	const d1 = side(p, a, b);
+	const d2 = side(p, b, c);
+	const d3 = side(p, c, a);
+	return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+}
+
+/**
+ * Hover zone: after the pointer leaves "as @name", the menu stays open as long
+ * as the pointer moves inside the trapezoid that joins the far edge of
+ * "as @name" to the whole near edge of the menu (both with a margin), so that
+ * a diagonal move reaches the menu. It closes as soon as the pointer leaves
+ * that zone, or rests outside the menu.
+ */
+function leaveTowardsPicker(event) {
+	const picker = document.querySelector('.fmg-picker');
+	const label = event.currentTarget;
+	if (!picker || !(label instanceof Element)) return;
+	stopAiming();
+	const margin = 12;
+	const box = picker.getBoundingClientRect();
+	const from = label.getBoundingClientRect();
+	const towardsRight = box.left >= from.right - 1;
+	// The zone starts at the far edge of "as @name": the whole label is inside it.
+	const startX = towardsRight ? from.left : from.right;
+	const near = towardsRight ? box.left : box.right;
+	const zone = [
+		{x: startX, y: from.top - margin},
+		{x: near, y: box.top - margin},
+		{x: near, y: box.bottom + margin},
+		{x: startX, y: from.bottom + margin},
+	];
+	const inZone = (point) => inTriangle(point, zone[0], zone[1], zone[2]) || inTriangle(point, zone[0], zone[2], zone[3]);
+	const rest = () => {
+		clearTimeout(pickerTimer);
+		pickerTimer = setTimeout(() => hideAccountPicker(true), 350);
+	};
+	pickerAim = (move) => {
+		const point = {x: move.clientX, y: move.clientY};
+		if (point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom) {
+			stopAiming();
+			clearTimeout(pickerTimer);
+		} else if (label.contains(document.elementFromPoint(point.x, point.y))) {
+			stopAiming();
+			clearTimeout(pickerTimer);
+		} else if (inZone(point)) {
+			rest();
+		} else {
+			hideAccountPicker(true);
+		}
+	};
+	document.addEventListener('pointermove', pickerAim, true);
+	rest();
 }
 
 function showAccountPicker(label) {
@@ -506,7 +571,10 @@ function showAccountPicker(label) {
 		}
 		picker.append(item);
 	}
-	picker.addEventListener('mouseenter', () => clearTimeout(pickerTimer));
+	picker.addEventListener('mouseenter', () => {
+		stopAiming();
+		clearTimeout(pickerTimer);
+	});
 	picker.addEventListener('mouseleave', () => hideAccountPicker(false));
 	document.body.append(picker);
 	label.classList.add('fmg-as-open');
@@ -519,6 +587,30 @@ function showAccountPicker(label) {
 	picker.style.top = `${Math.round(top)}px`;
 	// The list unfolds from the line: as much upwards as downwards.
 	picker.style.transformOrigin = `50% ${Math.round(box.top + box.height / 2 - top)}px`;
+}
+
+// --- Pending friend requests: "name on @account" ---
+
+const PENDING_SELECTOR = '[data-flx="channel.friends.views.pending-friends-view.pending-view-container"]';
+const FRIEND_NAME_ROW_SELECTOR = '[data-flx="channel.friends.friend-list-item.friend-name-row"]';
+
+function renderPendingAccount() {
+	const view = document.querySelector(PENDING_SELECTOR);
+	const account = state.accounts.find((item) => item.accountKey === activeAccountKey());
+	const show = view && account && state.accounts.length >= 2;
+	const text = account ? `${say('sur', 'on')} @${account.user.username || accountName(account)}` : '';
+	for (const old of document.querySelectorAll('.fmg-on')) {
+		if (!show || !view.contains(old) || old.textContent !== text) old.remove();
+	}
+	if (!show) return;
+	for (const row of view.querySelectorAll(FRIEND_NAME_ROW_SELECTOR)) {
+		if (row.querySelector(':scope > .fmg-on')) continue;
+		const label = document.createElement('span');
+		label.className = 'fmg-on';
+		label.textContent = text;
+		label.title = accountLabel(account);
+		row.append(label);
+	}
 }
 
 // --- Rendering ---
@@ -1227,7 +1319,7 @@ function setChildren(parent, nodes) {
 function render() {
 	state.scheduled = false;
 	if (state.dragKey) return;
-	for (const draw of [renderDmList, renderHeaderAccount, renderAddFriendAccount]) {
+	for (const draw of [renderDmList, renderHeaderAccount, renderAddFriendAccount, renderPendingAccount]) {
 		try {
 			draw();
 		} catch (error) {
@@ -1426,14 +1518,14 @@ function schedule() {
 // means the user never sees the column between two states.
 // Only changes of the guild column matter; the rest of the page is ignored.
 // Also watched: the direct message list and the title bar, which the extension fills too.
-const WATCHED = `${LIST_SELECTOR}, ${DM_LIST_SELECTOR}, ${TITLEBAR_SELECTOR}, ${ADD_FRIEND_TITLE_SELECTOR}`;
+const WATCHED = `${LIST_SELECTOR}, ${DM_LIST_SELECTOR}, ${TITLEBAR_SELECTOR}, ${ADD_FRIEND_TITLE_SELECTOR}, ${PENDING_SELECTOR}`;
 function touchesColumn(mutation) {
 	const target = mutation.target;
 	if (!(target instanceof Element)) return false;
-	if (target.closest('.fmg-host, .fmg-frame, .fmg-loader, .fmg-dm-row, .fmg-header-account, .fmg-as')) return false;
-	if (target.closest(COLUMN_SELECTOR) || target.closest(DM_LIST_SELECTOR) || target.closest(TITLEBAR_SELECTOR)) return true;
+	if (target.closest('.fmg-host, .fmg-frame, .fmg-loader, .fmg-dm-row, .fmg-header-account, .fmg-as, .fmg-on')) return false;
+	if (target.closest(COLUMN_SELECTOR) || target.closest(DM_LIST_SELECTOR) || target.closest(TITLEBAR_SELECTOR) || target.closest(PENDING_SELECTOR)) return true;
 	for (const node of mutation.addedNodes) {
-		if (node instanceof Element && !node.matches('.fmg-dm-row, .fmg-header-account, .fmg-as') && (node.matches(WATCHED) || node.querySelector(WATCHED))) return true;
+		if (node instanceof Element && !node.matches('.fmg-dm-row, .fmg-header-account, .fmg-as, .fmg-on') && (node.matches(WATCHED) || node.querySelector(WATCHED))) return true;
 	}
 	return false;
 }
