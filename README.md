@@ -31,16 +31,24 @@ Drag a group to move it. Right click a group to hide its account, right click th
 
 ## Install
 
+One line (needs `git`):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/eurofutur/fluxing/main/scripts/get.sh | bash -s -- fluxer-multiguild
+```
+
+Or from a clone:
+
 ```sh
 git clone --recursive https://github.com/eurofutur/fluxer-multiguild.git
 cd fluxer-multiguild
-./install.sh
+scripts/install.sh
 ```
 
-Then quit Fluxer completely (tray icon › Quit) and start it again. Windows: quit Fluxer, then `powershell -ExecutionPolicy Bypass -File install.ps1` (experimental, no admin rights). You need at least two accounts signed in.
+Then quit Fluxer completely (tray icon › Quit) and start it again. Windows: quit Fluxer, then `powershell -ExecutionPolicy Bypass -File scripts\install.ps1` from a clone (experimental, no admin rights). You need at least two accounts signed in.
 
 > [!TIP]
-> Update from the app: *Settings › Extensions › Multiguild › Update* (update Fluxing first if it asks). From the repository: `git pull --recurse-submodules && ./install.sh`. Remove with `./uninstall.sh`. Coming from 1.0: just run the installer, your settings are kept.
+> Update from the app: *Settings › Extensions › Multiguild › Update* (update Fluxing first if it asks), or run the one line again. From a clone: `git pull --recurse-submodules && scripts/install.sh`. Remove with `scripts/uninstall.sh`. Coming from 1.0: just run the installer, your settings are kept.
 
 ## Development
 
