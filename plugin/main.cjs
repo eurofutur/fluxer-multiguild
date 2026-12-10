@@ -16,10 +16,10 @@ const SAVE_PREFIX = '[fluxer-multiguild:save] ';
 const INTERNALS_PREFIX = '[fluxer-multiguild:internals] ';
 const PENDING_FILE = 'fluxer-multiguild.loading';
 
-/** Keeps only what the plugin stores: the order of the account groups. */
+/** Keeps only what the plugin stores: the order of the account groups and the hidden accounts. */
 function cleanSettings(value) {
-	const order = Array.isArray(value?.order) ? value.order : [];
-	return {order: order.filter((key) => typeof key === 'string' && key.length <= 512).slice(0, 200)};
+	const keys = (list) => (Array.isArray(list) ? list : []).filter((key) => typeof key === 'string' && key.length <= 512).slice(0, 200);
+	return {order: keys(value?.order), hidden: keys(value?.hidden)};
 }
 
 function createLogger(appName) {
@@ -85,7 +85,7 @@ function start({app}) {
 			fs.writeFileSync(`${file}.tmp`, JSON.stringify(settings), {mode: 0o600});
 			fs.renameSync(`${file}.tmp`, file);
 		} catch (error) {
-			log(`cannot save the group order: ${error?.message ?? error}`);
+			log(`cannot save the plugin settings: ${error?.message ?? error}`);
 		}
 	};
 

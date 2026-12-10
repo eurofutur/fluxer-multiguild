@@ -18,6 +18,10 @@ const LOAD_QUIET_MS = 200;
 const LOAD_TIMEOUT_MS = 4000;
 const CONTENT_SELECTOR = '[data-flx="app.guilds-layout.content-container"]';
 const NOTICE_BAR_SELECTOR = '[data-flx="app.guilds-layout.nagbar-stack"]';
+const DIVIDER_ROW_SELECTOR = '[data-flx*="guild-list-divider"]';
+const NATIVE_DM_ROW_SELECTOR = '[data-flx*="dm-list-animated-row"], [data-flx^="app.guild-list-dm-animation"]';
+const FRENCH = /^fr\b/i.test(navigator.language || '');
+const say = (fr, en) => (FRENCH ? fr : en);
 const SOURCES = {
 	commands: 'fluxer_app/src/features/search/commands/QuickSwitcherCommands.tsx',
 	accounts: 'fluxer_app/src/features/auth/state/Accounts.ts',
@@ -27,6 +31,11 @@ const SOURCES = {
 const state = {
 	accounts: [],
 	activity: new Map(),
+	dms: [],
+	hidden: [],
+	menu: null,
+	dropBar: null,
+	dropAt: null,
 	internals: null,
 	internalsError: null,
 	internalsRequested: false,
@@ -79,6 +88,7 @@ async function loadInternals() {
 	};
 	if (typeof internals.switchToOtherAccount !== 'function') throw new Error('switchToOtherAccount not found');
 	if (typeof internals.routes?.guildChannel !== 'function') throw new Error('Routes.guildChannel not found');
+	if (typeof internals.routes?.dmChannel !== 'function') throw new Error('Routes.dmChannel not found');
 	return internals;
 }
 
@@ -101,7 +111,22 @@ function savedOrder() {
 
 function saveOrder(order) {
 	state.order = order;
-	console.debug(SAVE_PREFIX + JSON.stringify({order}));
+	saveSettings();
+}
+
+function saveSettings() {
+	console.debug(SAVE_PREFIX + JSON.stringify({order: state.order, hidden: state.hidden}));
+}
+
+function isHidden(accountKey) {
+	return state.hidden.includes(accountKey);
+}
+
+function setHidden(accountKey, hidden) {
+	state.hidden = state.hidden.filter((key) => key !== accountKey);
+	if (hidden) state.hidden.push(accountKey);
+	saveSettings();
+	schedule();
 }
 
 /** The user's own order first (set by dragging a group), then the app's account order. */
@@ -179,10 +204,26 @@ async function refreshActivity() {
 	try {
 		const result = await engine.request('getActivity', {accountKeys: keys, channelLimit: 200, mentionLimit: 0});
 		const next = new Map();
+		const dms = [];
 		const entries = Array.isArray(result) ? result : (result?.accounts ?? []);
 		for (const entry of entries) {
 			for (const channel of entry?.channels ?? []) {
-				if (!channel?.guildId) continue;
+				if (!channel?.channelId) continue;
+				if (!channel.guildId) {
+					// A direct message (one person or a group) with something new in it.
+					const mentions = Number(channel.mentionCount) || 0;
+					if (mentions > 0 || channel.unread) {
+						dms.push({
+							accountKey: entry.accountKey,
+							channelId: String(channel.channelId),
+							name: typeof channel.name === 'string' ? channel.name : null,
+							recipients: Array.isArray(channel.recipients) ? channel.recipients : [],
+							mentions,
+							lastMessageId: typeof channel.lastMessageId === 'string' ? channel.lastMessageId : null,
+						});
+					}
+					continue;
+				}
 				const key = `${entry.accountKey}\n${channel.guildId}`;
 				const current = next.get(key) ?? {mentions: 0, unread: false};
 				current.mentions += Number(channel.mentionCount) || 0;
@@ -191,8 +232,24 @@ async function refreshActivity() {
 			}
 		}
 		state.activity = next;
+		state.dms = dms.sort(newestFirst);
 		schedule();
 	} catch {}
+}
+
+/** The app's own order: what mentions you first, then the newest message first. */
+function newestFirst(a, b) {
+	if (a.mentions > 0 !== b.mentions > 0) return a.mentions > 0 ? -1 : 1;
+	return compareIds(b.lastMessageId, a.lastMessageId);
+}
+
+/** Compares two ids (numbers written in decimal, too large for a JavaScript number). */
+function compareIds(a, b) {
+	if (a === b) return 0;
+	if (a == null) return -1;
+	if (b == null) return 1;
+	if (a.length !== b.length) return a.length - b.length;
+	return a < b ? -1 : 1;
 }
 
 // --- Rendering ---
@@ -320,8 +377,8 @@ function hideSplash() {
 	state.splash = null;
 }
 
-/** Waits until the clicked guild is on screen and its page has stopped changing. */
-function whenLoaded(guildId, isCurrent) {
+/** Waits until the clicked page is on screen and has stopped changing. */
+function whenLoaded(path, isCurrent) {
 	return new Promise((resolve) => {
 		const startedAt = performance.now();
 		let lastChange = performance.now();
@@ -332,7 +389,7 @@ function whenLoaded(guildId, isCurrent) {
 		if (content) watcher.observe(content, {childList: true, subtree: true});
 		const check = () => {
 			const now = performance.now();
-			const onTarget = location.pathname.startsWith(`/channels/${guildId}`);
+			const onTarget = location.pathname.startsWith(path);
 			const quiet = now - lastChange >= LOAD_QUIET_MS;
 			if (!isCurrent() || (onTarget && quiet) || now - startedAt >= LOAD_TIMEOUT_MS) {
 				watcher.disconnect();
@@ -345,14 +402,25 @@ function whenLoaded(guildId, isCurrent) {
 	});
 }
 
+function openGuild(account, guild) {
+	if (!state.internals) return;
+	const route = state.internals.routes.guildChannel(guild.id);
+	openRoute(account, `${account.accountKey}\n${guild.id}`, route, `/channels/${guild.id}`);
+}
+
+function openDm(account, dm) {
+	if (!state.internals) return;
+	const route = state.internals.routes.dmChannel(dm.channelId);
+	openRoute(account, dmKey(dm), route, route);
+}
+
 /**
- * Opens a guild of another account. To the user: the page fades out, the clicked
- * guild shows a loader, and the new page fades in once it is loaded. The pages
+ * Opens a page of another account. To the user: the page fades out, the clicked
+ * icon shows a loader, and the new page fades in once it is loaded. The pages
  * that the app shows in between (it passes through other guilds) stay hidden.
  */
-function openGuild(account, guild) {
+function openRoute(account, token, route, path) {
 	if (!state.internals || state.switching) return;
-	const token = `${account.accountKey}\n${guild.id}`;
 	const isCurrent = () => state.switching === token;
 	const root = document.documentElement;
 	state.switching = token;
@@ -395,9 +463,9 @@ function openGuild(account, guild) {
 		);
 	});
 	Promise.all([faded, drawn])
-		.then(() => state.internals.switchToOtherAccount(account.accountKey, state.internals.routes.guildChannel(guild.id)))
+		.then(() => state.internals.switchToOtherAccount(account.accountKey, route))
 		.catch((error) => console.warn('[fluxer-multiguild] switch failed', error))
-		.then(() => whenLoaded(guild.id, isCurrent))
+		.then(() => whenLoaded(path, isCurrent))
 		.finally(finish);
 }
 
@@ -416,7 +484,12 @@ function guildButton(account, guild) {
 	}
 	button.setAttribute('aria-label', button.title);
 	button.append(image(guild.iconUrl ?? mediaUrl(account.accountKey, 'icons', guild.id, guild.icon, 128), acronym(guild.name)));
-	const activity = state.activity.get(key);
+	appendActivity(button, state.activity.get(key));
+	return button;
+}
+
+/** A number of mentions in a red pill, or else a small white mark for "something new". */
+function appendActivity(button, activity) {
 	if (activity?.mentions > 0) {
 		const badge = document.createElement('span');
 		badge.className = 'fmg-badge';
@@ -427,72 +500,346 @@ function guildButton(account, guild) {
 		dot.className = 'fmg-unread';
 		button.append(dot);
 	}
+}
+
+// --- Direct messages of the other accounts, at the top of the guild column ---
+
+function dmKey(dm) {
+	return `${dm.accountKey}\n@me\n${dm.channelId}`;
+}
+
+function dmName(dm) {
+	if (dm.name) return dm.name;
+	const names = dm.recipients.map((user) => user?.globalName || user?.username).filter(Boolean);
+	return names.length > 0 ? names.join(', ') : '?';
+}
+
+/** A direct message as the app shows it in its own column: the person's picture. */
+function dmButton(account, dm) {
+	const button = document.createElement('button');
+	button.type = 'button';
+	button.className = 'fmg-guild fmg-dm';
+	button.dataset.fmgKey = dmKey(dm);
+	button.dataset.fmgAccount = account.accountKey;
+	const name = dmName(dm);
+	if (state.internals) {
+		button.title = `${name} — ${accountLabel(account)}`;
+		button.addEventListener('click', () => openDm(account, dm));
+	} else {
+		button.disabled = true;
+		button.title = `${name} — ${accountLabel(account)} (fluxer-multiguild: switching is unavailable in this Fluxer version)`;
+	}
+	button.setAttribute('aria-label', button.title);
+	// A group shows its first member: the cache of a background account has no group picture.
+	const person = dm.recipients.find((user) => user?.avatar) ?? dm.recipients[0];
+	button.append(image(person ? mediaUrl(account.accountKey, 'avatars', person.id, person.avatar, 128) : null, acronym(name).slice(0, 2)));
+	button.append(accountMark(account));
+	appendActivity(button, {mentions: dm.mentions, unread: true});
 	return button;
+}
+
+/** The small picture of the account, at the bottom left of a direct message. */
+function accountMark(account) {
+	const name = account.user.globalName || account.user.username || '?';
+	const mark = image(mediaUrl(account.accountKey, 'avatars', account.user.id, account.user.avatar, 32), acronym(name).slice(0, 1));
+	mark.classList.add('fmg-mark');
+	return mark;
 }
 
 function accountHead(account) {
 	const head = document.createElement('div');
 	head.className = 'fmg-account';
 	head.title = accountLabel(account);
+	head.dataset.fmgAccount = account.accountKey;
 	const name = account.user.globalName || account.user.username || '?';
 	head.append(image(mediaUrl(account.accountKey, 'avatars', account.user.id, account.user.avatar, 64), acronym(name).slice(0, 2)));
-	head.draggable = true;
-	head.addEventListener('dragstart', (event) => {
-		event.stopPropagation();
-		state.dragKey = account.accountKey;
-		event.dataTransfer.effectAllowed = 'move';
-		event.dataTransfer.setData('text/plain', '');
-	});
-	head.addEventListener('dragend', (event) => {
-		event.stopPropagation();
-		state.dragKey = null;
-		clearDropMarks();
-		schedule();
-	});
-	dropTarget(head, account);
 	return head;
 }
 
-function clearDropMarks() {
-	for (const node of document.querySelectorAll('.fmg-drop-before, .fmg-drop-after')) {
-		node.classList.remove('fmg-drop-before', 'fmg-drop-after');
+// --- Moving a group by dragging it ---
+// The whole group follows the pointer, and a bar shows where it will land.
+
+function startDrag(event, account, picture) {
+	event.stopPropagation();
+	closeMenu();
+	state.dragKey = account.accountKey;
+	event.dataTransfer.effectAllowed = 'move';
+	event.dataTransfer.setData('text/plain', '');
+	const box = picture.getBoundingClientRect();
+	try {
+		event.dataTransfer.setDragImage(picture, event.clientX - box.left, event.clientY - box.top);
+	} catch {}
+	// The group stays in place, dimmed, until it is dropped.
+	const list = document.querySelector(LIST_SELECTOR);
+	for (const node of list?.querySelectorAll(`[data-fmg-account="${CSS.escape(account.accountKey)}"]`) ?? []) {
+		node.closest('.fmg-section, .fmg-active-head')?.classList.add('fmg-dragging');
 	}
+	if (list && account.accountKey === list.dataset.fmgOwner) list.dataset.fmgDragOwner = '';
 }
 
-/** Lets a dragged account group be dropped above or below this element. */
-function dropTarget(node, account) {
-	const isAfter = (event) => {
-		const rect = node.getBoundingClientRect();
-		return event.clientY > rect.top + rect.height / 2;
-	};
-	node.addEventListener('dragover', (event) => {
-		if (!state.dragKey || state.dragKey === account.accountKey) return;
+function endDrag() {
+	if (!state.dragKey) return;
+	state.dragKey = null;
+	state.dropAt = null;
+	state.dropBar?.remove();
+	for (const node of document.querySelectorAll('.fmg-dragging')) node.classList.remove('fmg-dragging');
+	const list = document.querySelector(LIST_SELECTOR);
+	if (list) delete list.dataset.fmgDragOwner;
+	schedule();
+}
+
+/**
+ * The group of the active account is made of the app's own rows. To drag it as
+ * one piece, a copy of the head and of those rows is laid exactly over it for an
+ * instant: the browser takes its picture, then the copy is removed.
+ */
+function ownerPicture(list, head) {
+	const ghost = document.createElement('div');
+	ghost.className = 'fmg-section fmg-ghost';
+	ghost.setAttribute('aria-hidden', 'true');
+	const copy = head.cloneNode(true);
+	delete copy.dataset.fmgAccount;
+	ghost.append(copy);
+	for (const row of list.children) {
+		if (row.classList.contains('fmg-host') || !row.querySelector(NATIVE_GUILD_ROW_SELECTOR)) continue;
+		ghost.append(row.cloneNode(true));
+	}
+	ghost.style.top = `${Math.round(head.getBoundingClientRect().top - list.getBoundingClientRect().top)}px`;
+	list.append(ghost);
+	setTimeout(() => ghost.remove(), 0);
+	return ghost;
+}
+
+/** Every group on screen, from top to bottom: its account, its top and its bottom. */
+function groupBoxes(list) {
+	const boxes = [];
+	for (const node of list.querySelectorAll(':scope > .fmg-host > .fmg-section, :scope > .fmg-host > .fmg-active-head')) {
+		const key = node.dataset.fmgAccount;
+		if (!key) continue;
+		const box = node.getBoundingClientRect();
+		let bottom = box.bottom;
+		if (node.classList.contains('fmg-active-head')) {
+			const frame = list.querySelector(':scope > .fmg-frame');
+			if (frame) bottom = frame.getBoundingClientRect().bottom;
+		}
+		boxes.push({key, top: box.top, bottom});
+	}
+	return boxes.sort((a, b) => a.top - b.top);
+}
+
+/** Where the dragged group would land for this pointer height, or null when it would not move. */
+function dropSpot(list, y) {
+	const boxes = groupBoxes(list);
+	if (boxes.length < 2) return null;
+	let index = boxes.findIndex((box) => y < (box.top + box.bottom) / 2);
+	if (index < 0) index = boxes.length;
+	const above = boxes[index - 1];
+	const below = boxes[index];
+	if (above?.key === state.dragKey || below?.key === state.dragKey) return null;
+	if (below) return {key: below.key, after: false, y: above ? (above.bottom + below.top) / 2 : below.top - 3};
+	return {key: above.key, after: true, y: above.bottom + 3};
+}
+
+function showDropBar(list, spot) {
+	state.dropAt = spot;
+	if (!spot) {
+		state.dropBar?.remove();
+		return;
+	}
+	if (!state.dropBar) {
+		state.dropBar = document.createElement('div');
+		state.dropBar.className = 'fmg-drop-bar';
+		state.dropBar.setAttribute('aria-hidden', 'true');
+	}
+	if (state.dropBar.parentElement !== list) list.append(state.dropBar);
+	state.dropBar.style.top = `${Math.round(spot.y - list.getBoundingClientRect().top)}px`;
+}
+
+const wiredLists = new WeakSet();
+
+/** The whole column receives the dragged group, the app's own rows included. */
+function wireDrop(list) {
+	if (wiredLists.has(list)) return;
+	wiredLists.add(list);
+	list.addEventListener('dragover', (event) => {
+		if (!state.dragKey) return;
 		event.preventDefault();
 		event.stopPropagation();
 		event.dataTransfer.dropEffect = 'move';
-		clearDropMarks();
-		node.classList.add(isAfter(event) ? 'fmg-drop-after' : 'fmg-drop-before');
+		showDropBar(list, dropSpot(list, event.clientY));
 	});
-	node.addEventListener('dragleave', () => node.classList.remove('fmg-drop-before', 'fmg-drop-after'));
-	node.addEventListener('drop', (event) => {
+	list.addEventListener('dragleave', (event) => {
+		if (state.dragKey && !list.contains(event.relatedTarget)) showDropBar(list, null);
+	});
+	list.addEventListener('drop', (event) => {
 		if (!state.dragKey) return;
 		event.preventDefault();
 		event.stopPropagation();
 		const dragKey = state.dragKey;
-		state.dragKey = null;
-		clearDropMarks();
-		moveAccount(dragKey, account.accountKey, isAfter(event));
+		const spot = dropSpot(list, event.clientY);
+		endDrag();
+		if (spot) moveAccount(dragKey, spot.key, spot.after);
+	});
+}
+
+function makeDraggable(node, account, picture) {
+	node.draggable = true;
+	node.addEventListener('dragstart', (event) => startDrag(event, account, picture()));
+	node.addEventListener('dragend', (event) => {
+		event.stopPropagation();
+		endDrag();
 	});
 }
 
 function section(account) {
 	const box = document.createElement('div');
 	box.className = 'fmg-section';
+	box.dataset.fmgAccount = account.accountKey;
 	box.append(accountHead(account));
 	for (const guild of guildsOf(account)) box.append(guildButton(account, guild));
-	dropTarget(box, account);
+	makeDraggable(box, account, () => box);
 	return box;
 }
+
+// --- Right click: hide an account, show it again ---
+
+const COLUMN_SELECTOR = '[data-flx^="app.guilds-layout.guild-list"]';
+// The app's own items keep the app's own menu.
+const NATIVE_ITEM_SELECTOR = 'button, a, [role="button"], [role="link"], [data-guild-id], [data-flx*="guild-folder-item"], [data-flx*="dm-list"]';
+
+function accountName(account) {
+	return account.user.globalName || account.user.username || '?';
+}
+
+// Icons drawn like the app's own menu icons (1.125rem, at the right of the label).
+const ICONS = {
+	hide:
+		'<svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+		'<path d="M48 40l160 176"/><path d="M154.9 157.6A40 40 0 0 1 101.1 98.4"/>' +
+		'<path d="M74 68.6C33.2 89.2 16 128 16 128s32 72 112 72a118 118 0 0 0 54-12.6"/>' +
+		'<path d="M208.6 169.1C230.4 149.6 240 128 240 128S208 56 128 56a126 126 0 0 0-20.8 1.7"/></svg>',
+	show:
+		'<svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+		'<path d="M128 56C48 56 16 128 16 128s32 72 112 72 112-72 112-72-32-72-112-72Z"/><circle cx="128" cy="128" r="40"/></svg>',
+};
+
+function onContextMenu(event) {
+	const target = event.target instanceof Element ? event.target : null;
+	if (!target?.closest(COLUMN_SELECTOR)) return;
+	const mine = target.closest('.fmg-host, .fmg-frame');
+	if (!mine && target.closest(NATIVE_ITEM_SELECTOR)) return;
+	const key = target.closest('[data-fmg-account]')?.dataset.fmgAccount ?? null;
+	const groups = [];
+	const account = key ? state.accounts.find((item) => item.accountKey === key) : null;
+	if (account) {
+		const active = key === activeAccountKey();
+		groups.push([
+			{
+				label: say('Masquer ce compte', 'Hide this account'),
+				icon: ICONS.hide,
+				disabled: active,
+				title: active ? say('Le compte actif ne peut pas être masqué.', 'The active account cannot be hidden.') : accountLabel(account),
+				action: () => setHidden(key, true),
+			},
+		]);
+	}
+	const hidden = state.accounts.filter((item) => isHidden(item.accountKey));
+	if (hidden.length > 0) {
+		const group = hidden.map((item) => ({
+			label: say(`Afficher ${accountName(item)}`, `Show ${accountName(item)}`),
+			title: accountLabel(item),
+			account: item,
+			action: () => setHidden(item.accountKey, false),
+		}));
+		if (hidden.length > 1) {
+			group.push({
+				label: say('Afficher tous les comptes', 'Show all accounts'),
+				icon: ICONS.show,
+				action: () => {
+					state.hidden = [];
+					saveSettings();
+					schedule();
+				},
+			});
+		}
+		groups.push(group);
+	}
+	if (groups.length === 0) return;
+	event.preventDefault();
+	event.stopPropagation();
+	openMenu(event.clientX, event.clientY, groups);
+}
+
+/** A menu in the style of the app's own context menus: groups of items, a thin line between groups. */
+function openMenu(x, y, groups) {
+	closeMenu();
+	const menu = document.createElement('div');
+	menu.className = 'fmg-menu';
+	menu.setAttribute('role', 'menu');
+	groups.forEach((group, index) => {
+		if (index > 0) {
+			const line = document.createElement('div');
+			line.className = 'fmg-menu-separator';
+			line.setAttribute('role', 'separator');
+			menu.append(line);
+		}
+		for (const item of group) {
+			const button = document.createElement('button');
+			button.type = 'button';
+			button.className = 'fmg-menu-item';
+			button.setAttribute('role', 'menuitem');
+			if (item.title) button.title = item.title;
+			const label = document.createElement('span');
+			label.className = 'fmg-menu-label';
+			label.textContent = item.label;
+			button.append(label);
+			const icon = document.createElement('span');
+			icon.className = 'fmg-menu-icon';
+			if (item.account) {
+				icon.append(
+					image(
+						mediaUrl(item.account.accountKey, 'avatars', item.account.user.id, item.account.user.avatar, 32),
+						acronym(accountName(item.account)).slice(0, 1),
+					),
+				);
+			} else if (item.icon) {
+				icon.innerHTML = item.icon;
+			}
+			button.append(icon);
+			button.disabled = Boolean(item.disabled);
+			button.addEventListener('click', () => {
+				closeMenu();
+				item.action?.();
+			});
+			menu.append(button);
+		}
+	});
+	document.body.append(menu);
+	const box = menu.getBoundingClientRect();
+	menu.style.left = `${Math.max(4, Math.min(x, window.innerWidth - box.width - 4))}px`;
+	menu.style.top = `${Math.max(4, Math.min(y, window.innerHeight - box.height - 4))}px`;
+	state.menu = menu;
+}
+
+function closeMenu() {
+	state.menu?.remove();
+	state.menu = null;
+}
+
+document.addEventListener('contextmenu', onContextMenu, true);
+document.addEventListener(
+	'pointerdown',
+	(event) => {
+		if (state.menu && !state.menu.contains(event.target)) closeMenu();
+	},
+	true,
+);
+document.addEventListener('keydown', (event) => {
+	if (event.key === 'Escape') closeMenu();
+});
+window.addEventListener('blur', closeMenu);
+window.addEventListener('resize', closeMenu);
+document.addEventListener('wheel', closeMenu, {passive: true, capture: true});
 
 function host(list, name) {
 	let node = list.querySelector(`:scope > .fmg-host[data-fmg="${name}"]`);
@@ -621,7 +968,9 @@ function render() {
 		};
 		const sorted = state.accounts.slice().sort((a, b) => rank(a) - rank(b));
 
-		const rows = Array.from(list.children).filter((row) => !row.classList.contains('fmg-host') && !row.classList.contains('fmg-frame') && !row.classList.contains('fmg-loader'));
+		wireDrop(list);
+		const ours = ['fmg-host', 'fmg-frame', 'fmg-loader', 'fmg-ghost', 'fmg-drop-bar'];
+		const rows = Array.from(list.children).filter((row) => !ours.some((name) => row.classList.contains(name)));
 		const nativeRows = rows.filter((row) => row.querySelector(NATIVE_GUILD_ROW_SELECTOR));
 		const bottomRow = rows.find((row) => row.querySelector(BOTTOM_ROW_SELECTOR)) ?? null;
 
@@ -642,8 +991,12 @@ function render() {
 		const shownOwner = moving ? null : owner;
 		if (moving) list.dataset.fmgMoving = '';
 		else delete list.dataset.fmgMoving;
+		if (shownOwner) list.dataset.fmgOwner = shownOwner;
+		else delete list.dataset.fmgOwner;
 
-		let groups = sorted.filter((account) => account.accountKey === shownOwner || guildsOf(account).length > 0);
+		// A hidden account keeps no group, except the active one: its rows are the app's.
+		const visible = sorted.filter((account) => account.accountKey === shownOwner || !isHidden(account.accountKey));
+		let groups = visible.filter((account) => account.accountKey === shownOwner || guildsOf(account).length > 0);
 		if (groups.length < 2) groups = [];
 		const ownerIndex = groups.findIndex((account) => account.accountKey === shownOwner);
 		const before = ownerIndex < 0 ? groups : groups.slice(0, ownerIndex);
@@ -670,6 +1023,7 @@ function render() {
 			ownerHead = reuse(`head\n${ownerAccount.accountKey}`, signature, () => {
 				const head = accountHead(ownerAccount);
 				head.classList.add('fmg-active-head');
+				makeDraggable(head, ownerAccount, () => ownerPicture(document.querySelector(LIST_SELECTOR), head));
 				return head;
 			});
 		}
@@ -680,6 +1034,29 @@ function render() {
 		setChildren(bottom, afterNodes);
 		place(list, top, (ownerAccount ? nativeRows[0] : null) ?? bottomRow);
 		place(list, bottom, bottomRow);
+
+		// Direct messages of the other accounts with something new: under the app's
+		// own ones, above the line that separates them from the guilds.
+		const dmAccount = (dm) => state.accounts.find((account) => account.accountKey === dm.accountKey);
+		const dms = state.dms.filter((dm) => dm.accountKey !== active && dm.accountKey !== shownOwner && !isHidden(dm.accountKey) && dmAccount(dm));
+		const dmNodes = dms.map((dm) => {
+			const account = dmAccount(dm);
+			const signature = JSON.stringify([
+				ready,
+				mediaEndpoint(account.accountKey),
+				account.user.avatar,
+				dm.name,
+				dm.recipients.map((user) => [user?.id, user?.avatar, user?.globalName, user?.username]),
+				dm.mentions,
+			]);
+			return reuse(`dm\n${dmKey(dm)}`, signature, () => dmButton(account, dm));
+		});
+		const dmHost = host(list, 'dms');
+		setChildren(dmHost, dmNodes);
+		const isRow = (selector) => (row) => row.matches(selector) || row.querySelector(selector);
+		const divider = rows.find(isRow(DIVIDER_ROW_SELECTOR));
+		const lastDmRow = rows.filter(isRow(NATIVE_DM_ROW_SELECTOR)).pop();
+		place(list, dmHost, divider ?? lastDmRow?.nextElementSibling ?? top);
 
 		// The last group needs a smaller space under it when no app row follows.
 		const tail = afterNodes.length > 0 ? afterNodes[afterNodes.length - 1] : ownerAccount ? null : beforeNodes[beforeNodes.length - 1];
@@ -768,7 +1145,6 @@ function schedule() {
 // Mutation callbacks run before the next paint: rendering here, not on a timer,
 // means the user never sees the column between two states.
 // Only changes of the guild column matter; the rest of the page is ignored.
-const COLUMN_SELECTOR = '[data-flx^="app.guilds-layout.guild-list"]';
 function touchesColumn(mutation) {
 	const target = mutation.target;
 	if (!(target instanceof Element)) return false;
@@ -836,6 +1212,7 @@ window.__fluxerMultiguild = {
 		if (!state.settingsLoaded && settings) {
 			state.settingsLoaded = true;
 			if (Array.isArray(settings.order)) state.order = settings.order.filter((key) => typeof key === 'string');
+			if (Array.isArray(settings.hidden)) state.hidden = settings.hidden.filter((key) => typeof key === 'string');
 			state.skipInternals = settings.skipInternals === true;
 		}
 		schedule();
