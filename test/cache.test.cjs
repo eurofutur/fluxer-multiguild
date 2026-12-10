@@ -28,6 +28,9 @@ function fixture() {
 	row.run(b, 'relationship', '8', JSON.stringify({id: '8', type: 3}));
 	row.run(b, 'relationship', '9', JSON.stringify({id: '9', type: 4, user: {id: '9', username: 'erin'}}));
 	row.run(b, 'relationship', '10', JSON.stringify({id: '10', type: 1}));
+	row.run(b, 'user', '10', JSON.stringify({id: '10', username: 'frank', global_name: 'Frank'}));
+	row.run(b, 'presence', '10', JSON.stringify({status: 'idle', guildIds: ['@me']}));
+	row.run(b, 'relationship', '11', JSON.stringify({id: '11', type: 1, user: {id: '11', username: 'grace'}}));
 	row.run('https://gone.example/api::3', 'guild', '50', guild('50', 'Orphan'));
 	return db;
 }
@@ -80,4 +83,9 @@ test('readAccountsFromDb returns the pending friend requests of each account', (
 	assert.equal(byUser['8'].user.username, 'dave');
 	assert.equal(byUser['9'].direction, 'outgoing');
 	assert.equal(byUser['9'].user.username, 'erin');
+});
+
+test('readAccountsFromDb returns the friends of each account with their presence', () => {
+	const [, b] = readAccountsFromDb(fixture());
+	assert.deepEqual(b.friends.map((friend) => [friend.user.username, friend.status]), [['frank', 'idle'], ['grace', 'offline']]);
 });

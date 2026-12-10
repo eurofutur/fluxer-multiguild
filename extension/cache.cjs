@@ -129,6 +129,29 @@ function readFriendRequests(db, accounts) {
 	}
 }
 
+const STATUSES = new Set(['online', 'idle', 'dnd', 'offline', 'invisible']);
+
+/**
+ * The friends of every account: {userId, user, status}. The status comes from
+ * the presence rows the engine keeps for them; without a row it is "offline".
+ */
+function readFriends(db, accounts) {
+	const rows = db.prepare(`SELECT account_key, key, value FROM rows WHERE entity = 'relationship' AND json_extract(value, '$.type') = 1`).all();
+	const userRow = db.prepare(`SELECT value FROM rows WHERE account_key = ? AND entity = 'user' AND key = ?`);
+	const presenceRow = db.prepare(`SELECT json_extract(value, '$.status') AS status FROM rows WHERE account_key = ? AND entity = 'presence' AND key = ?`);
+	for (const row of rows) {
+		const account = accounts.get(row.account_key);
+		const relationship = parseJson(row.value, null);
+		if (!account || !relationship) continue;
+		const userId = String(relationship.id ?? row.key);
+		const embedded = typeof relationship.user === 'object' ? cleanUser(relationship.user) : null;
+		const user = embedded ?? cleanUser(parseJson(userRow.get(row.account_key, userId)?.value ?? 'null', null)) ?? {id: userId, username: null, globalName: null, avatar: null};
+		const status = presenceRow.get(row.account_key, userId)?.status;
+		account.friends.push({userId, user, status: STATUSES.has(status) ? status : 'offline'});
+	}
+	for (const account of accounts.values()) account.friends.sort((a, b) => (a.user.globalName || a.user.username || '').localeCompare(b.user.globalName || b.user.username || ''));
+}
+
 /** Builds the account list from an open database handle (node:sqlite DatabaseSync). */
 function readAccountsFromDb(db) {
 	assertSchema(db);
@@ -151,6 +174,7 @@ function readAccountsFromDb(db) {
 			folders: [],
 			dms: [],
 			requests: [],
+			friends: [],
 		});
 	}
 	const guildRows = db
@@ -178,6 +202,7 @@ function readAccountsFromDb(db) {
 	}
 	readDirectMessages(db, accounts);
 	readFriendRequests(db, accounts);
+	readFriends(db, accounts);
 	const result = [];
 	for (const account of accounts.values()) {
 		result.push({
@@ -188,6 +213,7 @@ function readAccountsFromDb(db) {
 			guilds: orderGuilds(account.guilds, account.folders),
 			dms: account.dms,
 			requests: account.requests,
+			friends: account.friends,
 		});
 	}
 	result.sort((a, b) => a.accountKey.localeCompare(b.accountKey));
