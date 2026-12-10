@@ -412,7 +412,11 @@ function renderHeaderAccount() {
 	}
 	// The title bar already names the instance ("Fluxer", or a self-hosted name).
 	const text = `@${account.user.username || accountName(account)}`;
-	if (old && old.parentElement === bar && old.textContent === text) return;
+	// After the instance name ("Fluxer" or the self-hosted name), which the app redraws now and then.
+	if (old && old.parentElement === bar && old.textContent === text) {
+		if (bar.lastElementChild !== old) bar.append(old);
+		return;
+	}
 	old?.remove();
 	const label = document.createElement('span');
 	label.className = 'fmg-header-account';
@@ -614,18 +618,21 @@ function sectionClass(name) {
 	return sectionClassHash ? `FriendsListSection.module__${name}___${sectionClassHash}` : '';
 }
 
-/** "@name", with the instance when another signed-in account has the same name. */
 function handle(account) {
+	return `@${account.user.username || accountName(account)}`;
+}
+
+/** "name@instance": where an account lives, for the friends view. */
+function where(account) {
 	const name = account.user.username || accountName(account);
-	const twin = state.accounts.some((item) => item.accountKey !== account.accountKey && (item.user.username || accountName(item)) === name);
 	const host = instanceHost(account.accountKey);
-	return twin && host ? `@${name} · ${host}` : `@${name}`;
+	return host ? `${name}@${host}` : `@${name}`;
 }
 
 function onLabel(account) {
 	const label = document.createElement('span');
 	label.className = 'fmg-on';
-	label.textContent = `${say('sur', 'on')} ${handle(account)}`;
+	label.textContent = `${say('sur', 'on')} ${where(account)}`;
 	label.title = accountLabel(account);
 	return label;
 }
@@ -716,7 +723,7 @@ function friendsSection(account, tab, entries) {
 	const title = document.createElement('div');
 	title.className = sectionClass('sectionTitle') || 'fmg-friends-title';
 	const word = tab === 'pending' ? say('En attente sur', 'Pending on') : tab === 'online' ? say('En ligne sur', 'Online on') : say('Amis sur', 'Friends on');
-	title.textContent = `${word} ${handle(account)} — ${entries.length}`;
+	title.textContent = `${word} ${where(account)} — ${entries.length}`;
 	const content = document.createElement('div');
 	content.className = sectionClass('sectionContent');
 	for (const entry of entries) content.append(friendRow(account, entry, tab));
@@ -770,7 +777,7 @@ function renderFriendsFilter(view, visible) {
 	}
 	if (filter.previousElementSibling !== search) search.after(filter);
 	const account = filterAccount();
-	const text = account ? handle(account) : say('TOUS', 'ALL');
+	const text = account ? where(account) : say('TOUS', 'ALL');
 	const button = filter.firstElementChild;
 	if (button.dataset.fmgText !== text) {
 		button.dataset.fmgText = text;
@@ -802,7 +809,7 @@ function renderFriendsView() {
 	if (!state.accounts.some((item) => item.accountKey === state.friendsFilter)) state.friendsFilter = null;
 
 	// "on @account" after each row of the active account.
-	const text = account ? `${say('sur', 'on')} ${handle(account)}` : '';
+	const text = account ? `${say('sur', 'on')} ${where(account)}` : '';
 	for (const old of document.querySelectorAll('.fmg-on')) {
 		if (!show || !container?.contains(old) || old.textContent !== text) old.remove();
 	}
