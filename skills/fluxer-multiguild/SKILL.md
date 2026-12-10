@@ -1,52 +1,59 @@
 ---
 name: fluxer-multiguild
-description: Install, update, check or remove the fluxer-multiguild plugin for the Fluxer desktop app (Linux; Windows is experimental). The plugin shows the guilds of all signed-in accounts in the guild column. Use when the user says "install the plugin on my Fluxer", asks to update or remove it, or reports that the account groups are missing in Fluxer.
+description: Install, update, check or remove the fluxer-multiguild extension for the Fluxer desktop app (Linux; Windows is experimental). It shows the guilds and unread direct messages of all signed-in accounts in the guild column, and runs on Fluxing, an unofficial extension system that its installer puts in place. Use when the user says "install the plugin on my Fluxer", asks to update or remove it, or reports that the account groups are missing in Fluxer.
 ---
 
 # fluxer-multiguild
 
-Unofficial plugin for the official Fluxer desktop app. Linux is supported. Windows is experimental (see the end). The repository is
-https://github.com/eurofutur/fluxer-multiguild. The only entry points are `install.sh`,
-`uninstall.sh` and `doctor.sh`. Do not edit the files of the Fluxer package by hand.
+Unofficial extension for the official Fluxer desktop app, built on Fluxing
+(https://github.com/eurofutur/fluxing, a git submodule in `fluxing/`). Linux is
+supported; Windows is experimental (see the end). The repository is
+https://github.com/eurofutur/fluxer-multiguild. The only entry points are
+`install.sh`, `uninstall.sh` and `doctor.sh`. Do not edit the files of the
+Fluxer package by hand.
 
 ## Install (Linux)
 
-1. Clone the repository, or go to an existing clone and run `git pull`.
+1. Clone with `git clone --recursive …`, or in an existing clone run
+   `git pull --recurse-submodules` (the install script also fetches the submodule if it is empty).
 2. Run `./install.sh --all` from it. Do not run it as root.
    - Without a terminal there is no menu: every Fluxer install found is used.
    - To install for some installs only, pass their directories: `./install.sh /usr/lib/fluxer`.
    - To see what would be done and change nothing: `./install.sh --all --dry-run`.
-3. The script asks for `sudo` once when Fluxer is installed system-wide. If you cannot
-   type the password, the script prints the exact `sudo …/install.sh --system …`
-   command and exits with code 3. Ask the user to run that command.
+   - A fluxer-multiguild 1.0 installation is taken over; its settings are kept.
+3. The script asks for `sudo` once when the shim must be put in a system-wide
+   Fluxer. If you cannot type the password, the script prints the exact
+   `sudo …/fluxing/install.sh --system …` command and exits with code 3. Ask
+   the user to run that command.
 4. Run `./doctor.sh`. It must end with `Result: everything looks fine.`
 5. Tell the user to quit Fluxer completely (tray icon > Quit) and start it again.
-   The plugin loads at start only.
+   Extensions load at start only. They appear in Settings › App settings › Extensions.
 
-The plugin shows something only when at least two accounts are signed in.
+The extension shows something only when at least two accounts are signed in.
 
 ## Update
 
-Run `git pull && ./install.sh --all`, then tell the user to restart Fluxer.
-No `sudo` is needed when the shim did not change.
+In the app: Settings › Extensions › Multiguild › Update, then Restart.
+From the repository: `git pull --recurse-submodules && ./install.sh --all`, then
+restart Fluxer. No `sudo` is needed when the shim is already current.
 
 ## Check
 
-Run `./doctor.sh` and report its lines that start with `FAIL` or `WARN`.
-The log is in `~/.local/state/fluxer-multiguild/`.
+Run `./doctor.sh` and report its lines that start with `FAIL`.
+The log is in `~/.local/state/fluxing/`.
 
 ## Remove
 
-Run `./uninstall.sh`. It restores the original app file and deletes every file
-the plugin installed. To turn the plugin off for one launch only, start Fluxer
-with `FLUXER_MULTIGUILD=0`.
+Run `./uninstall.sh`. It removes the extension; when no other Fluxing extension
+is left, it also puts the original app file back and removes Fluxing. To turn
+Fluxing off for one launch only, start Fluxer with `FLUXING=0`.
 
 ## Problems
 
-- No groups appear: run `./doctor.sh`; check that two accounts are signed in;
-  restart Fluxer completely.
+- No groups appear: run `./doctor.sh`; check that two accounts are signed in and
+  that the extension is on in Settings › Extensions; restart Fluxer completely.
 - Fluxer shows "Failed to start": tell the user not to press Reset. Quit Fluxer
-  and start it again. If it happens again, start it with `FLUXER_MULTIGUILD=0`,
+  and start it again. If it happens again, start it with `FLUXING=0`,
   run `./uninstall.sh`, and open an issue.
 
 ## Windows (experimental)
@@ -69,6 +76,8 @@ report the problem in an issue.
 
 ## Privacy
 
-The plugin reads the local Fluxer cache in read-only mode. It never reads
-tokens and makes no network request. Do not copy account names, user ids or
-instance addresses from the user's machine into an issue or a commit.
+The extension reads the local Fluxer cache in read-only mode, never reads
+tokens and makes no network request. Fluxing checks the GitHub releases of
+Fluxing and of each extension at most once a day, and downloads an update only
+when the user clicks Update. Do not copy account names, user ids or instance
+addresses from the user's machine into an issue or a commit.
