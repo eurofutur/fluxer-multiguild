@@ -21,6 +21,10 @@ function fixture() {
 	row.run(a, 'user_settings', '@me', JSON.stringify({guild_folders: [{id: -1, guild_ids: ['12', '10']}]}));
 	row.run(b, 'guild', '12', guild('12', 'Shared'));
 	row.run(b, 'channel', '99', '{}');
+	row.run(b, 'channel', '200', JSON.stringify({id: '200', type: 1, last_message_id: '900', recipients: [{id: '7', username: 'carol', global_name: 'Carol', avatar: 'h7'}]}));
+	row.run(b, 'channel', '201', JSON.stringify({id: '201', type: 3, name: 'Team', last_message_id: '1000', recipients: ['8', '2']}));
+	row.run(b, 'channel', '202', JSON.stringify({id: '202', type: 0, name: 'general'}));
+	row.run(b, 'user', '8', JSON.stringify({id: '8', username: 'dave', avatar: null}));
 	row.run('https://gone.example/api::3', 'guild', '50', guild('50', 'Orphan'));
 	return db;
 }
@@ -52,4 +56,14 @@ test('an unknown schema is reported, not guessed', () => {
 	const db = new DatabaseSync(':memory:');
 	db.exec('CREATE TABLE rows(a TEXT); CREATE TABLE summaries(account_key TEXT, json TEXT);');
 	assert.throws(() => readAccountsFromDb(db), CacheSchemaError);
+});
+
+test('readAccountsFromDb returns the direct messages of each account, newest first', () => {
+	const [a, b] = readAccountsFromDb(fixture());
+	assert.deepEqual(a.dms, []);
+	assert.deepEqual(b.dms.map((dm) => dm.channelId), ['201', '200']);
+	assert.deepEqual(b.dms[1].recipients, [{id: '7', username: 'carol', globalName: 'Carol', avatar: 'h7'}]);
+	// A group lists its members from the user rows, without the account itself.
+	assert.deepEqual(b.dms[0].recipients.map((user) => user.username), ['dave']);
+	assert.equal(b.dms[0].name, 'Team');
 });

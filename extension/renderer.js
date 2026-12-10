@@ -33,7 +33,7 @@ const state = {
 	activity: new Map(),
 	dms: [],
 	hidden: [],
-	options: {showDmStack: true, showBadges: true},
+	options: {showDmStack: true, mergeDmList: true, showBadges: true, showHeaderAccount: true},
 	menu: null,
 	dropBar: null,
 	dropAt: null,
@@ -250,6 +250,180 @@ function compareIds(a, b) {
 	if (b == null) return 1;
 	if (a.length !== b.length) return a.length - b.length;
 	return a < b ? -1 : 1;
+}
+
+// --- Direct messages of the other accounts in the app's own direct message list ---
+// The app's list is a flex column. The extension adds its rows to it and sets
+// the CSS "order" of every row, the app's included, so that all the direct
+// messages are sorted by their last message. The app's rows are never moved.
+
+const DM_LIST_SELECTOR = '[data-flx="channel.direct-message.dm-list.dm-channel-list"]';
+const GUILD_HEADER_SELECTOR = '[data-flx="app.guild-header.header-wrapper"]';
+const GUILD_NAME_SELECTOR = '[data-flx="app.guild-header.guild-name"]';
+
+let dmClassHash;
+/** The app's class for a part of a direct message row, e.g. "dmItemName". */
+function dmClass(name) {
+	if (dmClassHash === undefined) {
+		dmClassHash = null;
+		const pattern = /DirectMessageList\\?\.module__dmItem___([A-Za-z0-9]+)/;
+		for (const sheet of document.styleSheets) {
+			let rules = [];
+			try {
+				rules = sheet.cssRules;
+			} catch {}
+			for (const rule of rules) {
+				const match = pattern.exec(rule.selectorText ?? '');
+				if (match) {
+					dmClassHash = match[1];
+					break;
+				}
+			}
+			if (dmClassHash) break;
+		}
+	}
+	return dmClassHash ? `DirectMessageList.module__${name}___${dmClassHash}` : '';
+}
+
+/** The last message id of one of the app's rows, read from the app's own data for that row. */
+function nativeDmInfo(node) {
+	try {
+		const key = Object.keys(node).find((name) => name.startsWith('__reactFiber'));
+		let fiber = key ? node[key] : null;
+		for (let depth = 0; fiber && depth < 8; depth += 1, fiber = fiber.return) {
+			const channel = fiber.memoizedProps?.channel;
+			if (channel && typeof channel.id === 'string') {
+				return {known: true, pinned: Boolean(channel.isPinned), lastMessageId: typeof channel.lastMessageId === 'string' ? channel.lastMessageId : null};
+			}
+		}
+	} catch {}
+	return {known: false, pinned: false, lastMessageId: null};
+}
+
+function dmRow(account, dm, mentions) {
+	const row = document.createElement('div');
+	row.className = `${dmClass('dmItem')} fmg-dm-row`;
+	if (mentions != null) row.classList.add(dmClass('dmItemUnread') || 'fmg-dm-unread');
+	row.dataset.fmgAccount = account.accountKey;
+	row.dataset.fmgKey = dmKey(dm);
+	row.setAttribute('role', 'link');
+	row.tabIndex = 0;
+	const name = dmName(dm);
+	row.title = `${name} — ${accountLabel(account)}`;
+	if (state.internals) {
+		row.addEventListener('click', () => openDm(account, dm));
+		row.addEventListener('keydown', (event) => {
+			if (event.key === 'Enter' || event.key === ' ') {
+				event.preventDefault();
+				openDm(account, dm);
+			}
+		});
+	}
+	const content = document.createElement('div');
+	content.className = dmClass('dmItemContent') || 'fmg-dm-content';
+	const avatar = document.createElement('div');
+	avatar.className = `${dmClass('dmItemAvatarWrapper')} fmg-dm-avatar`;
+	const person = dm.recipients.find((user) => user?.avatar) ?? dm.recipients[0];
+	const picture = dm.icon
+		? mediaUrl(account.accountKey, 'icons', dm.channelId, dm.icon, 64)
+		: person
+			? mediaUrl(account.accountKey, 'avatars', person.id, person.avatar, 64)
+			: null;
+	avatar.append(image(picture, acronym(name).slice(0, 2)), accountMark(account));
+	const info = document.createElement('div');
+	info.className = dmClass('dmItemInfo') || 'fmg-dm-info';
+	const title = document.createElement('span');
+	title.className = dmClass('dmItemName') || 'fmg-dm-name';
+	const text = document.createElement('span');
+	text.className = dmClass('dmItemNameText');
+	text.textContent = name;
+	title.append(text);
+	const sub = document.createElement('span');
+	sub.className = dmClass('dmItemSubtext') || 'fmg-dm-subtext';
+	sub.textContent = accountLabel(account);
+	info.append(title, sub);
+	content.append(avatar, info);
+	if (mentions != null) {
+		const mark = document.createElement('span');
+		mark.className = 'fmg-dm-unread-mark';
+		content.prepend(mark);
+		if (mentions > 0 && state.options.showBadges) {
+			const badge = document.createElement('span');
+			badge.className = 'fmg-badge fmg-dm-badge';
+			badge.textContent = mentions > 99 ? '99+' : String(mentions);
+			content.append(badge);
+		}
+	}
+	row.append(content);
+	return row;
+}
+
+function renderDmList() {
+	const list = document.querySelector(DM_LIST_SELECTOR);
+	if (!list) return;
+	const active = activeAccountKey();
+	const unread = new Map(state.dms.map((dm) => [dmKey(dm), dm.mentions]));
+	const ours = [];
+	if (state.options.mergeDmList) {
+		for (const account of state.accounts) {
+			if (account.accountKey === active || isHidden(account.accountKey)) continue;
+			for (const dm of account.dms ?? []) {
+				const key = dmKey({...dm, accountKey: account.accountKey});
+				const mentions = unread.get(key);
+				const signature = JSON.stringify([Boolean(state.internals), mediaEndpoint(account.accountKey), account.user.avatar, dm, mentions ?? null, state.options.showBadges]);
+				const node = reuse(`dmrow\n${key}`, signature, () => dmRow(account, {...dm, accountKey: account.accountKey}, mentions));
+				ours.push({node, lastMessageId: dm.lastMessageId});
+			}
+		}
+	}
+	const natives = Array.from(list.children)
+		.filter((node) => !node.classList.contains('fmg-dm-row'))
+		.map((node) => ({node, ...nativeDmInfo(node)}));
+	// Merge: the app's rows keep their order (pinned first); each row of the
+	// extension goes before the first app row that is older than it.
+	ours.sort((a, b) => compareIds(b.lastMessageId, a.lastMessageId));
+	const merged = [];
+	let next = 0;
+	for (const native of natives) {
+		if (native.known && !native.pinned) {
+			while (next < ours.length && compareIds(ours[next].lastMessageId, native.lastMessageId) > 0) merged.push(ours[next++]);
+		}
+		merged.push(native);
+	}
+	while (next < ours.length) merged.push(ours[next++]);
+	const wanted = new Set(ours.map((entry) => entry.node));
+	for (const node of Array.from(list.children)) {
+		if (node.classList.contains('fmg-dm-row') && !wanted.has(node)) node.remove();
+	}
+	merged.forEach((entry, index) => {
+		const order = ours.length > 0 ? String(index) : '';
+		if (entry.node.style.order !== order) entry.node.style.order = order;
+		if (wanted.has(entry.node) && entry.node.parentElement !== list) list.append(entry.node);
+	});
+}
+
+// --- The active account under the guild name, at the top left ---
+
+function renderHeaderAccount() {
+	const name = document.querySelector(`${GUILD_HEADER_SELECTOR} ${GUILD_NAME_SELECTOR}`);
+	const old = document.querySelector('.fmg-header-account');
+	const account = state.accounts.find((item) => item.accountKey === activeAccountKey());
+	if (!name || !account || !state.options.showHeaderAccount || state.accounts.length < 2) {
+		old?.remove();
+		document.querySelector('[data-fmg-header]')?.removeAttribute('data-fmg-header');
+		return;
+	}
+	const text = `@${account.user.username || accountName(account)}${instanceHost(account.accountKey) ? ` · ${instanceHost(account.accountKey)}` : ''}`;
+	const holder = name.parentElement;
+	if (old && old.parentElement === holder && old.textContent === text) return;
+	old?.remove();
+	const label = document.createElement('span');
+	label.className = 'fmg-header-account';
+	label.textContent = text;
+	label.title = accountLabel(account);
+	holder.dataset.fmgHeader = '';
+	holder.append(label);
+	label.style.left = `${Math.round(name.getBoundingClientRect().left - holder.getBoundingClientRect().left)}px`;
 }
 
 // --- Rendering ---
@@ -955,6 +1129,13 @@ function setChildren(parent, nodes) {
 function render() {
 	state.scheduled = false;
 	if (state.dragKey) return;
+	for (const draw of [renderDmList, renderHeaderAccount]) {
+		try {
+			draw();
+		} catch (error) {
+			console.warn('[fluxer-multiguild] render failed', error);
+		}
+	}
 	const list = document.querySelector(LIST_SELECTOR);
 	if (!list) return;
 	if (state.settingsLoaded && appIsLive(list)) ensureInternals();
@@ -1146,13 +1327,15 @@ function schedule() {
 // Mutation callbacks run before the next paint: rendering here, not on a timer,
 // means the user never sees the column between two states.
 // Only changes of the guild column matter; the rest of the page is ignored.
+// Also watched: the direct message list and the guild header, which the extension fills too.
+const WATCHED = `${LIST_SELECTOR}, ${DM_LIST_SELECTOR}, ${GUILD_HEADER_SELECTOR}`;
 function touchesColumn(mutation) {
 	const target = mutation.target;
 	if (!(target instanceof Element)) return false;
-	if (target.closest('.fmg-host, .fmg-frame, .fmg-loader')) return false;
-	if (target.closest(COLUMN_SELECTOR)) return true;
+	if (target.closest('.fmg-host, .fmg-frame, .fmg-loader, .fmg-dm-row, .fmg-header-account')) return false;
+	if (target.closest(COLUMN_SELECTOR) || target.closest(DM_LIST_SELECTOR) || target.closest(GUILD_HEADER_SELECTOR)) return true;
 	for (const node of mutation.addedNodes) {
-		if (node instanceof Element && (node.matches(LIST_SELECTOR) || node.querySelector(LIST_SELECTOR))) return true;
+		if (node instanceof Element && !node.classList.contains('fmg-dm-row') && !node.classList.contains('fmg-header-account') && (node.matches(WATCHED) || node.querySelector(WATCHED))) return true;
 	}
 	return false;
 }
@@ -1259,6 +1442,18 @@ fluxing.registerSettings((container, ui) => {
 			description: say('En haut de la colonne des serveurs, les messages privés non lus des autres comptes, avec la photo du compte en bas à gauche.', 'At the top of the guild column, the unread direct messages of the other accounts, with the account picture at the bottom left.'),
 			checked: state.options.showDmStack,
 			onChange: (value) => setOption('showDmStack', value),
+		}),
+		ui.switchRow({
+			label: say('Messages privés dans la liste', 'Direct messages in the list'),
+			description: say('Sur la page d\'accueil, les messages privés de tous les comptes dans une seule liste, triés par dernier message.', 'On the home page, the direct messages of every account in one list, sorted by last message.'),
+			checked: state.options.mergeDmList,
+			onChange: (value) => setOption('mergeDmList', value),
+		}),
+		ui.switchRow({
+			label: say('Compte actif sous le nom du serveur', 'Active account under the guild name'),
+			description: say('En haut à gauche, le @pseudo et l\'instance du compte avec lequel vous lisez.', 'At the top left, the @name and instance of the account you are reading with.'),
+			checked: state.options.showHeaderAccount,
+			onChange: (value) => setOption('showHeaderAccount', value),
 		}),
 		ui.switchRow({
 			label: say('Pastilles de mentions et de non-lus', 'Mention and unread badges'),

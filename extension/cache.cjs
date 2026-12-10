@@ -53,6 +53,62 @@ function assertSchema(db) {
 	}
 }
 
+const DM_TYPES = [1, 3];
+const DMS_PER_ACCOUNT = 100;
+const RECIPIENTS_PER_DM = 10;
+
+function text(value) {
+	return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+/** A user as the extension needs it, from an embedded user object or a cached user row. */
+function cleanUser(value) {
+	const id = value?.id == null ? null : String(value.id);
+	if (!id) return null;
+	return {id, username: text(value.username), globalName: text(value.global_name ?? value.globalName), avatar: text(value.avatar)};
+}
+
+/**
+ * The direct messages (one person or a group) of every account, newest first:
+ * {channelId, type, name, icon, lastMessageId, recipients}. Read from the
+ * channel rows of the cache; recipients given as ids are looked up in its user rows.
+ */
+function readDirectMessages(db, accounts) {
+	const rows = db
+		.prepare(`SELECT account_key, key, value FROM rows WHERE entity = 'channel' AND json_extract(value, '$.type') IN (${DM_TYPES.join(', ')})`)
+		.all();
+	const userRow = db.prepare(`SELECT value FROM rows WHERE account_key = ? AND entity = 'user' AND key = ?`);
+	for (const row of rows) {
+		const account = accounts.get(row.account_key);
+		const channel = parseJson(row.value, null);
+		if (!account || !channel) continue;
+		const recipients = [];
+		for (const entry of Array.isArray(channel.recipients) ? channel.recipients.slice(0, RECIPIENTS_PER_DM) : []) {
+			let user = typeof entry === 'object' ? cleanUser(entry) : null;
+			if (!user && (typeof entry === 'string' || typeof entry === 'number')) {
+				const cached = userRow.get(row.account_key, String(entry));
+				user = cleanUser(parseJson(cached?.value ?? 'null', null)) ?? {id: String(entry), username: null, globalName: null, avatar: null};
+			}
+			if (user && user.id !== account.user.id) recipients.push(user);
+		}
+		account.dms.push({
+			channelId: String(channel.id ?? row.key),
+			type: channel.type,
+			name: text(channel.name),
+			icon: text(channel.icon),
+			lastMessageId: channel.last_message_id == null ? null : String(channel.last_message_id),
+			recipients,
+		});
+	}
+	const newest = (a, b) => {
+		const x = a.lastMessageId ?? '';
+		const y = b.lastMessageId ?? '';
+		if (x.length !== y.length) return y.length - x.length;
+		return x < y ? 1 : x > y ? -1 : 0;
+	};
+	for (const account of accounts.values()) account.dms = account.dms.sort(newest).slice(0, DMS_PER_ACCOUNT);
+}
+
 /** Builds the account list from an open database handle (node:sqlite DatabaseSync). */
 function readAccountsFromDb(db) {
 	assertSchema(db);
@@ -73,6 +129,7 @@ function readAccountsFromDb(db) {
 			},
 			guilds: [],
 			folders: [],
+			dms: [],
 		});
 	}
 	const guildRows = db
@@ -98,6 +155,7 @@ function readAccountsFromDb(db) {
 		const account = accounts.get(row.account_key);
 		if (account) account.folders = parseJson(row.folders ?? '[]', []);
 	}
+	readDirectMessages(db, accounts);
 	const result = [];
 	for (const account of accounts.values()) {
 		result.push({
@@ -106,6 +164,7 @@ function readAccountsFromDb(db) {
 			foreground: account.foreground,
 			user: account.user,
 			guilds: orderGuilds(account.guilds, account.folders),
+			dms: account.dms,
 		});
 	}
 	result.sort((a, b) => a.accountKey.localeCompare(b.accountKey));
