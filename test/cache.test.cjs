@@ -25,6 +25,9 @@ function fixture() {
 	row.run(b, 'channel', '201', JSON.stringify({id: '201', type: 3, name: 'Team', last_message_id: '1000', recipients: ['8', '2']}));
 	row.run(b, 'channel', '202', JSON.stringify({id: '202', type: 0, name: 'general'}));
 	row.run(b, 'user', '8', JSON.stringify({id: '8', username: 'dave', avatar: null}));
+	row.run(b, 'relationship', '8', JSON.stringify({id: '8', type: 3}));
+	row.run(b, 'relationship', '9', JSON.stringify({id: '9', type: 4, user: {id: '9', username: 'erin'}}));
+	row.run(b, 'relationship', '10', JSON.stringify({id: '10', type: 1}));
 	row.run('https://gone.example/api::3', 'guild', '50', guild('50', 'Orphan'));
 	return db;
 }
@@ -66,4 +69,15 @@ test('readAccountsFromDb returns the direct messages of each account, newest fir
 	// A group lists its members from the user rows, without the account itself.
 	assert.deepEqual(b.dms[0].recipients.map((user) => user.username), ['dave']);
 	assert.equal(b.dms[0].name, 'Team');
+});
+
+test('readAccountsFromDb returns the pending friend requests of each account', () => {
+	const [a, b] = readAccountsFromDb(fixture());
+	assert.deepEqual(a.requests, []);
+	const byUser = Object.fromEntries(b.requests.map((request) => [request.userId, request]));
+	assert.deepEqual(Object.keys(byUser).sort(), ['8', '9']);
+	assert.equal(byUser['8'].direction, 'incoming');
+	assert.equal(byUser['8'].user.username, 'dave');
+	assert.equal(byUser['9'].direction, 'outgoing');
+	assert.equal(byUser['9'].user.username, 'erin');
 });

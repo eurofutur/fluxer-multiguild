@@ -109,6 +109,26 @@ function readDirectMessages(db, accounts) {
 	for (const account of accounts.values()) account.dms = account.dms.sort(newest).slice(0, DMS_PER_ACCOUNT);
 }
 
+const REQUEST_TYPES = {3: 'incoming', 4: 'outgoing'};
+
+/** The pending friend requests of every account: {userId, direction, user}. */
+function readFriendRequests(db, accounts) {
+	const rows = db
+		.prepare(`SELECT account_key, key, value FROM rows WHERE entity = 'relationship' AND json_extract(value, '$.type') IN (3, 4)`)
+		.all();
+	const userRow = db.prepare(`SELECT value FROM rows WHERE account_key = ? AND entity = 'user' AND key = ?`);
+	for (const row of rows) {
+		const account = accounts.get(row.account_key);
+		const relationship = parseJson(row.value, null);
+		const direction = REQUEST_TYPES[relationship?.type];
+		if (!account || !direction) continue;
+		const userId = String(relationship.id ?? row.key);
+		const embedded = typeof relationship.user === 'object' ? cleanUser(relationship.user) : null;
+		const user = embedded ?? cleanUser(parseJson(userRow.get(row.account_key, userId)?.value ?? 'null', null)) ?? {id: userId, username: null, globalName: null, avatar: null};
+		account.requests.push({userId, direction, user});
+	}
+}
+
 /** Builds the account list from an open database handle (node:sqlite DatabaseSync). */
 function readAccountsFromDb(db) {
 	assertSchema(db);
@@ -130,6 +150,7 @@ function readAccountsFromDb(db) {
 			guilds: [],
 			folders: [],
 			dms: [],
+			requests: [],
 		});
 	}
 	const guildRows = db
@@ -156,6 +177,7 @@ function readAccountsFromDb(db) {
 		if (account) account.folders = parseJson(row.folders ?? '[]', []);
 	}
 	readDirectMessages(db, accounts);
+	readFriendRequests(db, accounts);
 	const result = [];
 	for (const account of accounts.values()) {
 		result.push({
@@ -165,6 +187,7 @@ function readAccountsFromDb(db) {
 			user: account.user,
 			guilds: orderGuilds(account.guilds, account.folders),
 			dms: account.dms,
+			requests: account.requests,
 		});
 	}
 	result.sort((a, b) => a.accountKey.localeCompare(b.accountKey));

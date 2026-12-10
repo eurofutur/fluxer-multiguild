@@ -846,3 +846,24 @@ html:not(#fmg-a):not(#fmg-b) .fmg-splash * {
 	font-weight: 500;
 	white-space: nowrap;
 }
+.fmg-requests-host {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+	padding: 1rem 1.5rem 1.5rem;
+}
+.fmg-request {
+	cursor: pointer;
+}
+.fmg-icon.fmg-request-picture {
+	flex: none;
+	width: 2.25rem;
+	height: 2.25rem;
+	font-size: 0.8125rem;
+}
+[data-fmg-requests] > [data-flx='channel.friends.empty-state-view.container'] {
+	display: none;
+}
+[data-fmg-requests] {
+	overflow-y: auto !important;
+}
