@@ -48,6 +48,7 @@ const state = {
 	skipInternals: false,
 	listSeenAt: null,
 	scheduled: false,
+	scheduledOthers: false,
 	known: new Map(),
 	nativeOrder: new Map(),
 	orderCandidate: null,
@@ -311,19 +312,9 @@ function dmRow(account, dm, mentions) {
 	if (mentions != null) row.classList.add(dmClass('dmItemUnread') || 'fmg-dm-unread');
 	row.dataset.fmgAccount = account.accountKey;
 	row.dataset.fmgKey = dmKey(dm);
-	row.setAttribute('role', 'link');
-	row.tabIndex = 0;
 	const name = dmName(dm);
 	row.title = `${name} — ${accountLabel(account)}`;
-	if (state.internals) {
-		row.addEventListener('click', () => openDm(account, dm));
-		row.addEventListener('keydown', (event) => {
-			if (event.key === 'Enter' || event.key === ' ') {
-				event.preventDefault();
-				openDm(account, dm);
-			}
-		});
-	}
+	activate(row, () => openDm(account, dm));
 	const content = document.createElement('div');
 	content.className = dmClass('dmItemContent') || 'fmg-dm-content';
 	const avatar = document.createElement('div');
@@ -657,27 +648,32 @@ function statusText(status) {
 	}
 }
 
+/** Makes an element act as a button: click, Enter and Space run the action. Only when the app's internals are there. */
+function activate(node, action, title) {
+	if (!state.internals) return;
+	node.classList.add('fmg-active');
+	node.setAttribute('role', 'button');
+	node.tabIndex = 0;
+	if (title) node.title = title;
+	node.addEventListener('click', action);
+	node.addEventListener('keydown', (event) => {
+		if (event.key === 'Enter' || event.key === ' ') {
+			event.preventDefault();
+			action();
+		}
+	});
+}
+
 /** A friend or a pending request of another account, drawn like the app's own rows (without their buttons). */
 function friendRow(account, entry, tab) {
 	const row = document.createElement('div');
 	row.className = `${friendClass('friendListItem')} fmg-friend`;
-	row.setAttribute('role', 'button');
-	row.tabIndex = 0;
 	const name = entry.user.globalName || entry.user.username || '?';
-	row.title = say(`Ouvrir sur ${accountLabel(account)}`, `Open on ${accountLabel(account)}`);
-	const open = () => {
-		const sameTab = () => document.querySelector(`[id="dm-friends-tab-${tab}"]`)?.click();
-		openRoute(account, `${account.accountKey}\n@me\n${tab}`, '/channels/@me', '/channels/@me', sameTab);
-	};
-	if (state.internals) {
-		row.addEventListener('click', open);
-		row.addEventListener('keydown', (event) => {
-			if (event.key === 'Enter' || event.key === ' ') {
-				event.preventDefault();
-				open();
-			}
-		});
-	}
+	activate(
+		row,
+		() => openRoute(account, `${account.accountKey}\n@me\n${tab}`, '/channels/@me', '/channels/@me', () => document.querySelector(`[id="dm-friends-tab-${tab}"]`)?.click()),
+		say(`Ouvrir sur ${accountLabel(account)}`, `Open on ${accountLabel(account)}`),
+	);
 	const info = document.createElement('div');
 	info.className = friendClass('friendInfo');
 	const picture = image(mediaUrl(account.accountKey, 'avatars', entry.user.id, entry.user.avatar, 64), acronym(name).slice(0, 2));
@@ -716,11 +712,19 @@ function friendRow(account, entry, tab) {
 	return row;
 }
 
+const FRIENDS_SEARCH_INPUT_SELECTOR = '[data-flx="channel.direct-message.dm-friends-view.input.set-search-query"]';
+
+/** The app's search box, lower case, trimmed. Our sections follow it like the app's own list. */
+function friendsQuery() {
+	return (document.querySelector(FRIENDS_SEARCH_INPUT_SELECTOR)?.value ?? '').trim().toLowerCase();
+}
+
 /** What a tab shows for an account: its online friends, all its friends, or its pending requests. */
-function tabEntries(account, tab) {
-	if (tab === 'pending') return account.requests ?? [];
-	const friends = account.friends ?? [];
-	return tab === 'online' ? friends.filter((friend) => friend.status !== 'offline' && friend.status !== 'invisible') : friends;
+function tabEntries(account, tab, query = '') {
+	let entries = tab === 'pending' ? (account.requests ?? []) : (account.friends ?? []);
+	if (tab === 'online') entries = entries.filter((friend) => friend.status !== 'offline' && friend.status !== 'invisible');
+	if (query) entries = entries.filter((entry) => `${entry.user.globalName ?? ''} ${entry.user.username ?? ''}`.toLowerCase().includes(query));
+	return entries;
 }
 
 function friendsSection(account, tab, entries) {
@@ -815,9 +819,10 @@ function renderFriendsView() {
 	const show = Boolean(enabled && body && tab && TAB_CONTAINERS[tab]);
 	if (!state.accounts.some((item) => item.accountKey === state.friendsFilter)) state.friendsFilter = null;
 
-	// "on @account" after each row of the active account.
+	// "on @account" after each row of the active account (not after ours, which carry their own).
 	const text = account ? `${say('sur', 'on')} ${where(account)}` : '';
 	for (const old of document.querySelectorAll('.fmg-on')) {
+		if (old.closest('.fmg-friends-host')) continue;
 		if (!show || !container?.contains(old) || old.textContent !== text) old.remove();
 	}
 	if (show && container) {
@@ -833,9 +838,10 @@ function renderFriendsView() {
 	}
 
 	// The entries of the other accounts, one section per account, after the app's own.
+	const query = friendsQuery();
 	const others = show
 		? state.accounts.filter(
-				(item) => item.accountKey !== active && !isHidden(item.accountKey) && (!state.friendsFilter || state.friendsFilter === item.accountKey) && tabEntries(item, tab).length > 0,
+				(item) => item.accountKey !== active && !isHidden(item.accountKey) && (!state.friendsFilter || state.friendsFilter === item.accountKey) && tabEntries(item, tab, query).length > 0,
 			)
 		: [];
 	let host = document.querySelector('.fmg-friends-host');
@@ -851,13 +857,14 @@ function renderFriendsView() {
 		host.className = 'fmg-friends-host';
 	}
 	const nodes = others.map((item) => {
-		const entries = tabEntries(item, tab);
+		const entries = tabEntries(item, tab, query);
 		const signature = JSON.stringify([tab, Boolean(state.internals), mediaEndpoint(item.accountKey), entries, friendClass('friendListItem')]);
 		return reuse(`friends\n${item.accountKey}`, signature, () => friendsSection(item, tab, entries));
 	});
 	setChildren(host, nodes);
+	// Last in the app's list, even after the app adds a section of its own.
 	const target = container ?? body;
-	if (host.parentElement !== target) target.append(host);
+	if (host.parentElement !== target || target.lastElementChild !== host) target.append(host);
 }
 
 // --- Rendering ---
@@ -1320,7 +1327,7 @@ const COLUMN_SELECTOR = '[data-flx^="app.guilds-layout.guild-list"]';
 const NATIVE_ITEM_SELECTOR = 'button, a, [role="button"], [role="link"], [data-guild-id], [data-flx*="guild-folder-item"], [data-flx*="dm-list"]';
 
 function accountName(account) {
-	return accountName(account);
+	return account.user.globalName || account.user.username || '?';
 }
 
 // Icons drawn like the app's own menu icons (1.125rem, at the right of the label).
@@ -1564,9 +1571,9 @@ function setChildren(parent, nodes) {
 	parent.replaceChildren(...nodes);
 }
 
-function render() {
-	state.scheduled = false;
-	if (state.dragKey) return;
+/** The parts outside the guild column: cheap, drawn on their own when only they changed. */
+function renderOthers() {
+	state.scheduledOthers = false;
 	for (const draw of [renderDmList, renderHeaderAccount, renderAddFriendAccount, renderFriendsView]) {
 		try {
 			draw();
@@ -1574,6 +1581,18 @@ function render() {
 			console.warn('[fluxer-multiguild] render failed', error);
 		}
 	}
+}
+
+function scheduleOthers() {
+	if (state.scheduled || state.scheduledOthers) return;
+	state.scheduledOthers = true;
+	setTimeout(renderOthers, 30);
+}
+
+function render() {
+	state.scheduled = false;
+	if (state.dragKey) return;
+	renderOthers();
 	const list = document.querySelector(LIST_SELECTOR);
 	if (!list) return;
 	if (state.settingsLoaded && appIsLive(list)) ensureInternals();
@@ -1764,22 +1783,34 @@ function schedule() {
 
 // Mutation callbacks run before the next paint: rendering here, not on a timer,
 // means the user never sees the column between two states.
-// Only changes of the guild column matter; the rest of the page is ignored.
-// Also watched: the direct message list and the title bar, which the extension fills too.
-const WATCHED = `${LIST_SELECTOR}, ${DM_LIST_SELECTOR}, ${TITLEBAR_SELECTOR}, ${ADD_FRIEND_TITLE_SELECTOR}, ${FRIENDS_VIEW_SELECTOR}`;
-function touchesColumn(mutation) {
+// Changes of the guild column redraw everything at once; changes of the other
+// places the extension fills (direct message list, title bar, friends view)
+// only redraw those. The extension's own elements (class "fmg-…") never count.
+const OWN = '[class*="fmg-"]';
+const OTHERS = `${DM_LIST_SELECTOR}, ${TITLEBAR_SELECTOR}, ${ADD_FRIEND_TITLE_SELECTOR}, ${FRIENDS_VIEW_SELECTOR}`;
+function touches(mutation, inside, appears) {
 	const target = mutation.target;
-	if (!(target instanceof Element)) return false;
-	if (target.closest('.fmg-host, .fmg-frame, .fmg-loader, .fmg-dm-row, .fmg-header-account, .fmg-as, .fmg-on, .fmg-friends-host, .fmg-filter')) return false;
-	if (target.closest(`${COLUMN_SELECTOR}, ${DM_LIST_SELECTOR}, ${TITLEBAR_SELECTOR}, ${FRIENDS_VIEW_SELECTOR}`)) return true;
+	if (!(target instanceof Element) || target.closest(OWN)) return false;
+	if (target.closest(inside)) return true;
 	for (const node of mutation.addedNodes) {
-		if (node instanceof Element && !node.matches('.fmg-dm-row, .fmg-header-account, .fmg-as, .fmg-on, .fmg-friends-host, .fmg-filter') && (node.matches(WATCHED) || node.querySelector(WATCHED))) return true;
+		if (node instanceof Element && !node.matches(OWN) && (node.matches(appears) || node.querySelector(appears))) return true;
 	}
 	return false;
 }
+const touchesColumn = (mutation) => touches(mutation, COLUMN_SELECTOR, LIST_SELECTOR);
+const touchesOthers = (mutation) => touches(mutation, OTHERS, OTHERS);
 const observer = new MutationObserver((mutations) => {
 	if (mutations.some(touchesColumn)) render();
+	else if (mutations.some(touchesOthers)) scheduleOthers();
 });
+// The friends search box narrows our sections like the app's own list.
+document.addEventListener(
+	'input',
+	(event) => {
+		if (event.target instanceof Element && event.target.matches(FRIENDS_SEARCH_INPUT_SELECTOR)) scheduleOthers();
+	},
+	true,
+);
 observer.observe(document.documentElement, {childList: true, subtree: true});
 new ResizeObserver(schedule).observe(document.documentElement);
 

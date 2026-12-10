@@ -864,7 +864,7 @@ html:not(#fmg-a):not(#fmg-b) .fmg-splash * {
 [data-flx='channel.direct-message.dm-friends-view.tab-body'] > .fmg-friends-host {
 	padding: 1rem 1.5rem 1.5rem;
 }
-.fmg-friend {
+.fmg-friend.fmg-active {
 	cursor: pointer;
 }
 .fmg-icon.fmg-friend-picture {
