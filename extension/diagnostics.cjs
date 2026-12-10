@@ -36,8 +36,8 @@ function diagnose(profileDir) {
 	try {
 		const accounts = require('./cache.cjs').readAccounts(profileDir);
 		const guilds = accounts.reduce((sum, account) => sum + account.guilds.length, 0);
-		const dms = accounts.reduce((sum, account) => sum + (account.dms?.length ?? 0), 0);
-		results.push({status: 'ok', text: `cache readable: ${accounts.length} account(s), ${guilds} guild(s), ${dms} direct message(s) cached`});
+		const count = (name) => accounts.reduce((sum, account) => sum + (account[name]?.length ?? 0), 0);
+		results.push({status: 'ok', text: `cache readable: ${accounts.length} account(s), ${guilds} guild(s), ${count('dms')} direct message(s), ${count('friends')} friend(s), ${count('requests')} pending request(s)`});
 		if (accounts.length < 2) results.push({status: 'note', text: 'fewer than 2 accounts: nothing extra to show yet'});
 	} catch (error) {
 		results.push({status: 'fail', text: `cache unreadable: ${error?.message ?? error}`});

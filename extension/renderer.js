@@ -106,10 +106,6 @@ function activeAccountKey() {
 // the groups, the hidden accounts and the options are kept by the main-process
 // side of the extension, in a small file in the Fluxer profile.
 
-function savedOrder() {
-	return state.order;
-}
-
 function saveOrder(order) {
 	state.order = order;
 	saveSettings();
@@ -132,13 +128,13 @@ function setHidden(accountKey, hidden) {
 
 /** The user's own order first (set by dragging a group), then the app's account order. */
 function accountOrder() {
-	const saved = savedOrder();
+	const saved = state.order;
 	return saved.concat(appAccountOrder().filter((key) => !saved.includes(key)));
 }
 
 /** Remembers the position of every known account, so that groups never move on their own. */
 function freezeOrder(order) {
-	const saved = savedOrder();
+	const saved = state.order;
 	const known = order.filter((key) => state.accounts.some((account) => account.accountKey === key));
 	if (known.every((key) => saved.includes(key))) return;
 	saveOrder(saved.concat(known.filter((key) => !saved.includes(key))));
@@ -176,17 +172,28 @@ function mediaEndpoint(accountKey) {
 	}
 }
 
+const hosts = new Map();
 /** The instance name as the app shows it (its web address), or else the address in the account key. */
 function instanceHost(accountKey) {
+	let web = null;
 	try {
-		const web = state.internals?.accounts?.getAccount(accountKey)?.instance?.webAppEndpoint;
-		if (typeof web === 'string' && web) return new URL(web).host;
+		web = state.internals?.accounts?.getAccount(accountKey)?.instance?.webAppEndpoint ?? null;
 	} catch {}
-	try {
-		return new URL(accountKey.split('::')[0]).host;
-	} catch {
-		return '';
+	const key = `${accountKey}\n${web}`;
+	let host = hosts.get(key);
+	if (host === undefined) {
+		host = '';
+		for (const address of [web, accountKey.split('::')[0]]) {
+			try {
+				if (typeof address === 'string' && address) {
+					host = new URL(address).host;
+					break;
+				}
+			} catch {}
+		}
+		hosts.set(key, host);
 	}
+	return host;
 }
 
 function mediaUrl(accountKey, kind, id, hash, size) {
@@ -865,7 +872,7 @@ function acronym(name) {
 }
 
 function accountLabel(account) {
-	const name = account.user.globalName || account.user.username || '?';
+	const name = accountName(account);
 	const host = instanceHost(account.accountKey);
 	return host ? `${name} · ${host}` : name;
 }
@@ -943,7 +950,7 @@ function showSplash(account) {
 	splash.className = 'fmg-splash';
 	splash.setAttribute('role', 'status');
 	Object.assign(splash.style, {left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`});
-	const name = account.user.globalName || account.user.username || '?';
+	const name = accountName(account);
 	const host = instanceHost(account.accountKey);
 	const title = document.createElement('div');
 	title.className = 'fmg-splash-title';
@@ -1145,7 +1152,7 @@ function dmButton(account, dm) {
 
 /** The small picture of the account, at the bottom left of a direct message. */
 function accountMark(account) {
-	const name = account.user.globalName || account.user.username || '?';
+	const name = accountName(account);
 	const mark = image(mediaUrl(account.accountKey, 'avatars', account.user.id, account.user.avatar, 32), acronym(name).slice(0, 1));
 	mark.classList.add('fmg-mark');
 	return mark;
@@ -1156,7 +1163,7 @@ function accountHead(account) {
 	head.className = 'fmg-account';
 	head.title = accountLabel(account);
 	head.dataset.fmgAccount = account.accountKey;
-	const name = account.user.globalName || account.user.username || '?';
+	const name = accountName(account);
 	head.append(image(mediaUrl(account.accountKey, 'avatars', account.user.id, account.user.avatar, 64), acronym(name).slice(0, 2)));
 	return head;
 }
@@ -1313,7 +1320,7 @@ const COLUMN_SELECTOR = '[data-flx^="app.guilds-layout.guild-list"]';
 const NATIVE_ITEM_SELECTOR = 'button, a, [role="button"], [role="link"], [data-guild-id], [data-flx*="guild-folder-item"], [data-flx*="dm-list"]';
 
 function accountName(account) {
-	return account.user.globalName || account.user.username || '?';
+	return accountName(account);
 }
 
 // Icons drawn like the app's own menu icons (1.125rem, at the right of the label).

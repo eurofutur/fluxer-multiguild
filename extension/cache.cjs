@@ -164,12 +164,7 @@ function readAccountsFromDb(db) {
 			accountKey: row.account_key,
 			instanceKey: typeof summary.instanceKey === 'string' ? summary.instanceKey : null,
 			foreground: summary.state === 'foreground',
-			user: {
-				id: user.id ?? summary.userId ?? null,
-				username: user.username ?? null,
-				globalName: user.globalName ?? null,
-				avatar: user.avatar ?? null,
-			},
+			user: cleanUser({...user, id: user.id ?? summary.userId}) ?? {id: null, username: null, globalName: null, avatar: null},
 			guilds: [],
 			folders: [],
 			dms: [],
