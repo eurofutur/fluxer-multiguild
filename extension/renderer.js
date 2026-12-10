@@ -1,7 +1,8 @@
-// fluxer-multiguild, page side. Unofficial, not affiliated with Fluxer.
-// Runs in the app page. Draws one framed section per signed-in account in the
-// guild column. It only reads; the single action it triggers is the app's own
-// "switch to another account and open this route".
+// fluxer-multiguild, page side. A Fluxing extension; unofficial, not affiliated
+// with Fluxer. Runs in the app page, inside a function that receives `fluxing`
+// (the extension API of the Fluxing loader). Draws one framed section per
+// signed-in account in the guild column. It only reads; the single action it
+// triggers is the app's own "switch to another account and open this route".
 
 if (window.__fluxerMultiguild) return;
 
@@ -20,8 +21,7 @@ const CONTENT_SELECTOR = '[data-flx="app.guilds-layout.content-container"]';
 const NOTICE_BAR_SELECTOR = '[data-flx="app.guilds-layout.nagbar-stack"]';
 const DIVIDER_ROW_SELECTOR = '[data-flx*="guild-list-divider"]';
 const NATIVE_DM_ROW_SELECTOR = '[data-flx*="dm-list-animated-row"], [data-flx^="app.guild-list-dm-animation"]';
-const FRENCH = /^fr\b/i.test(navigator.language || '');
-const say = (fr, en) => (FRENCH ? fr : en);
+const say = fluxing.say;
 const SOURCES = {
 	commands: 'fluxer_app/src/features/search/commands/QuickSwitcherCommands.tsx',
 	accounts: 'fluxer_app/src/features/auth/state/Accounts.ts',
@@ -33,6 +33,7 @@ const state = {
 	activity: new Map(),
 	dms: [],
 	hidden: [],
+	options: {showDmStack: true, showBadges: true},
 	menu: null,
 	dropBar: null,
 	dropAt: null,
@@ -101,9 +102,8 @@ function activeAccountKey() {
 }
 
 // The app page has no web storage (no localStorage, no IndexedDB). The order of
-// the groups is kept by the main-process side of the plugin, in a small file in
-// the Fluxer profile. The page sends it there through a console message.
-const SAVE_PREFIX = '[fluxer-multiguild:save] ';
+// the groups, the hidden accounts and the options are kept by the main-process
+// side of the extension, in a small file in the Fluxer profile.
 
 function savedOrder() {
 	return state.order;
@@ -115,7 +115,7 @@ function saveOrder(order) {
 }
 
 function saveSettings() {
-	console.debug(SAVE_PREFIX + JSON.stringify({order: state.order, hidden: state.hidden}));
+	fluxing.request('save', {order: state.order, hidden: state.hidden, options: state.options}).catch((error) => console.warn('[fluxer-multiguild] save failed', error));
 }
 
 function isHidden(accountKey) {
@@ -490,6 +490,7 @@ function guildButton(account, guild) {
 
 /** A number of mentions in a red pill, or else a small white mark for "something new". */
 function appendActivity(button, activity) {
+	if (!state.options.showBadges) return;
 	if (activity?.mentions > 0) {
 		const badge = document.createElement('span');
 		badge.className = 'fmg-badge';
@@ -1038,7 +1039,7 @@ function render() {
 		// Direct messages of the other accounts with something new: under the app's
 		// own ones, above the line that separates them from the guilds.
 		const dmAccount = (dm) => state.accounts.find((account) => account.accountKey === dm.accountKey);
-		const dms = state.dms.filter((dm) => dm.accountKey !== active && dm.accountKey !== shownOwner && !isHidden(dm.accountKey) && dmAccount(dm));
+		const dms = state.dms.filter((dm) => state.options.showDmStack && dm.accountKey !== active && dm.accountKey !== shownOwner && !isHidden(dm.accountKey) && dmAccount(dm));
 		const dmNodes = dms.map((dm) => {
 			const account = dmAccount(dm);
 			const signature = JSON.stringify([
@@ -1161,7 +1162,6 @@ const observer = new MutationObserver((mutations) => {
 observer.observe(document.documentElement, {childList: true, subtree: true});
 new ResizeObserver(schedule).observe(document.documentElement);
 
-const INTERNALS_PREFIX = '[fluxer-multiguild:internals] ';
 const LIVE_WAIT_MS = 30000;
 
 /** True when the app itself (React) has drawn the guild column, not a static boot frame. */
@@ -1182,15 +1182,15 @@ function ensureInternals() {
 	setTimeout(() => {
 		// The main-process side notes that loading has begun. If the app does not
 		// survive it, the next start skips this step, so the app always starts.
-		console.debug(`${INTERNALS_PREFIX}start`);
+		fluxing.risky('start');
 		loadInternals()
 			.then((internals) => {
-				console.debug(`${INTERNALS_PREFIX}done`);
+				fluxing.risky('done');
 				state.internals = internals;
 				schedule();
 			})
 			.catch((error) => {
-				console.debug(`${INTERNALS_PREFIX}done`);
+				fluxing.risky('done');
 				state.internalsError = String(error?.message ?? error);
 				console.warn('[fluxer-multiguild] app internals unavailable, sections are read-only:', state.internalsError);
 				schedule();
@@ -1213,9 +1213,81 @@ window.__fluxerMultiguild = {
 			state.settingsLoaded = true;
 			if (Array.isArray(settings.order)) state.order = settings.order.filter((key) => typeof key === 'string');
 			if (Array.isArray(settings.hidden)) state.hidden = settings.hidden.filter((key) => typeof key === 'string');
-			state.skipInternals = settings.skipInternals === true;
+			if (settings.options && typeof settings.options === 'object') {
+				for (const name of Object.keys(state.options)) state.options[name] = settings.options[name] !== false;
+			}
+			state.skipInternals = settings.skipInternals === true || fluxing.skipRisky;
 		}
 		schedule();
 		refreshActivity();
 	},
 };
+
+// --- The extension's page in Settings > Extensions ---
+
+function setOption(name, value) {
+	state.options[name] = value;
+	// Every group is drawn again with the new option.
+	state.elements.clear();
+	saveSettings();
+	schedule();
+}
+
+fluxing.registerSettings((container, ui) => {
+	const accounts = ui.section(say('Comptes', 'Accounts'), say('Un compte masqué n\'a plus de groupe dans la colonne des serveurs, et ses messages privés n\'y apparaissent plus. Le compte actif reste toujours affiché.', 'A hidden account has no group in the guild column any more, and its direct messages no longer appear there. The active account is always shown.'));
+	const active = activeAccountKey();
+	for (const account of state.accounts.slice().sort((a, b) => accountOrder().indexOf(a.accountKey) - accountOrder().indexOf(b.accountKey))) {
+		const row = ui.switchRow({
+			label: accountName(account),
+			description: instanceHost(account.accountKey),
+			checked: !isHidden(account.accountKey) || account.accountKey === active,
+			disabled: account.accountKey === active,
+			onChange: (shown) => setHidden(account.accountKey, !shown),
+		});
+		const picture = image(mediaUrl(account.accountKey, 'avatars', account.user.id, account.user.avatar, 64), acronym(accountName(account)).slice(0, 2));
+		picture.classList.add('fmg-settings-picture');
+		row.prepend(picture);
+		accounts.content.append(row);
+	}
+	if (state.accounts.length === 0) accounts.content.append(ui.note(say('Aucun compte trouvé dans le cache de Fluxer.', 'No account found in the Fluxer cache.')));
+	container.append(accounts.element);
+
+	const display = ui.section(say('Affichage', 'Display'));
+	display.content.append(
+		ui.switchRow({
+			label: say('Messages privés des autres comptes', 'Direct messages of the other accounts'),
+			description: say('En haut de la colonne des serveurs, les messages privés non lus des autres comptes, avec la photo du compte en bas à gauche.', 'At the top of the guild column, the unread direct messages of the other accounts, with the account picture at the bottom left.'),
+			checked: state.options.showDmStack,
+			onChange: (value) => setOption('showDmStack', value),
+		}),
+		ui.switchRow({
+			label: say('Pastilles de mentions et de non-lus', 'Mention and unread badges'),
+			description: say('Le nombre de mentions et le point des messages non lus sur les serveurs des autres comptes.', 'The mention count and the unread mark on the guilds of the other accounts.'),
+			checked: state.options.showBadges,
+			onChange: (value) => setOption('showBadges', value),
+		}),
+	);
+	container.append(display.element);
+
+	const checks = ui.section(say('Diagnostic', 'Diagnostics'));
+	const label = {ok: say('ok', 'ok'), fail: say('problème', 'problem'), note: say('info', 'note')};
+	checks.content.append(
+		ui.row(say('Fonctions internes de Fluxer', 'Fluxer internals'), state.internals ? say('trouvées', 'found') : state.internalsError ?? say('en attente', 'waiting'), state.internals ? 'ok' : state.internalsError ? 'error' : undefined),
+	);
+	const results = el('div', 'fmg-settings-checks');
+	results.append(ui.note(say('Vérification…', 'Checking…')));
+	checks.content.append(results);
+	fluxing
+		.request('diagnostics')
+		.then((list) => {
+			results.replaceChildren(...list.map((item) => ui.row(label[item.status] ?? item.status, item.text, item.status === 'ok' ? 'ok' : item.status === 'fail' ? 'error' : undefined)));
+		})
+		.catch((error) => results.replaceChildren(ui.note(String(error.message), 'error')));
+	container.append(checks.element);
+});
+
+function el(tag, className) {
+	const node = document.createElement(tag);
+	if (className) node.className = className;
+	return node;
+}

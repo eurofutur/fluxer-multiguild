@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const {DatabaseSync} = require('node:sqlite');
-const {CacheSchemaError, orderGuilds, readAccountsFromDb} = require('../plugin/cache.cjs');
+const {CacheSchemaError, orderGuilds, readAccountsFromDb} = require('../extension/cache.cjs');
 
 function fixture() {
 	const db = new DatabaseSync(':memory:');

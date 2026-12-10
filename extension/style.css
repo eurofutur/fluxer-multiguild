@@ -729,3 +729,16 @@ html:not(#fmg-a):not(#fmg-b) .fmg-splash * {
 		transform: translate(1.25rem, -0.65rem);
 	}
 }
+
+/* The account pictures in Settings > Extensions > Multiguild. */
+.fmg-icon.fmg-settings-picture {
+	flex: none;
+	width: 2rem;
+	height: 2rem;
+	font-size: 0.75rem;
+}
+.fmg-settings-checks {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}

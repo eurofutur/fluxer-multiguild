@@ -15,50 +15,60 @@
   <sub>Three accounts, three framed groups.</sub>
 </p>
 
-Fluxer keeps several accounts signed in, on the official instance and on self-hosted ones. But it shows the guilds of one account at a time. The plugin only shows them. *Not a single other network request is made.*
+Fluxer keeps several accounts signed in, on the official instance and on self-hosted ones. But it shows the guilds of one account at a time. This extension shows them all, with the unread direct messages of every account.
+
+It is an extension for [Fluxing](https://github.com/eurofutur/fluxing), an unofficial extension system for Fluxer. The installer puts Fluxing in place first if it is missing.
 
 ## Install
 
 **Linux**
 
 ```sh
-git clone https://github.com/eurofutur/fluxer-multiguild.git
+git clone --recursive https://github.com/eurofutur/fluxer-multiguild.git
 cd fluxer-multiguild
 ./install.sh
 ```
 
-Then quit Fluxer completely (tray icon > Quit) and start it again.
+Then quit Fluxer completely (tray icon > Quit) and start it again. You will find it in *Settings › App settings › Extensions*.
 
 **Windows** (experimental: written from the official Windows package, not yet run on a real machine)
 
 Quit Fluxer completely (tray icon > Quit), then in PowerShell:
 
 ```powershell
-git clone https://github.com/eurofutur/fluxer-multiguild.git
+git clone --recursive https://github.com/eurofutur/fluxer-multiguild.git
 cd fluxer-multiguild
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
 Then start Fluxer. No administrator rights are needed.
 
+**Update.** *Settings › Extensions › Multiguild › Update* when a new release is out. You can also run `git pull --recurse-submodules && ./install.sh` again.
+
+**From 1.0.** Just run the new installer. It takes over the 1.0 installation, and your group order and hidden accounts are kept.
+
+## Use
+
+- Click a guild or a direct message of another account to switch to that account and open it.
+- Drag a group to move it. A bar shows where it will land.
+- Right click a group to hide its account. Right click in the guild column to show it again.
+- *Settings › Extensions › Multiguild* has the accounts, the display options and a diagnostic.
+
 ## Privacy and safety
 
-- No network request of its own, no telemetry, no remote code, no automatic update. Guild icons load from your instances exactly as Fluxer loads them.
-- The plugin never reads, stores or sends account tokens. From the app's account list it reads only the active account, the account order and the addresses of each instance.
-- The plugin runs inside Fluxer with the same rights as Fluxer. Read the code before you install it: `plugin/` is four short files.
-- The order of the groups and the hidden accounts are saved in `fluxer-multiguild.json` in the Fluxer profile directory (`~/.config/fluxer*/`).
-- Logs are in `~/.local/state/fluxer-multiguild/` (Windows: `%LOCALAPPDATA%\fluxer-multiguild\logs`). They contain no account data.
+- **Network.** The extension makes no network request of its own. Pictures load from your instances exactly as Fluxer loads them.
+- **Fluxing's network use.** Fluxing checks the GitHub releases of this repository once a day, and downloads one only when you click *Update*. See [its README](https://github.com/eurofutur/fluxing#privacy-and-safety).
+- **Tokens.** The extension never reads, stores or sends account tokens. From the app's account list it reads only the active account, the account order and the addresses of each instance.
+- **Rights.** It runs inside Fluxer with the same rights as Fluxer. Read the code before you install it: `extension/` is a handful of short files.
+- **Settings file.** The order of the groups, the hidden accounts and the display options are saved in `fluxer-multiguild.json` in the Fluxer profile directory (`~/.config/fluxer*/`).
 
 <details>
 <summary><b>How it works</b></summary>
 
-1. **Shim.** `install.sh` moves the app archive `resources/app.asar` to `resources/fluxer-multiguild/app.asar` and puts a very small archive in its place (`shim/`). The shim loads the plugin from `~/.local/share/fluxer-multiguild/`, then starts the original app. If the plugin fails, the app starts as usual.
-2. **Windows.** The same shim goes into `%LOCALAPPDATA%\fluxer_desktop\current\resources`. A Fluxer update replaces that whole directory, so the plugin starts a small hidden script when Fluxer quits; it puts the shim back as soon as the new version is in place. A start-up entry (your user only) does the same at sign-in, as a second chance.
-3. **Pacman hook.** On Arch-based systems, a hook puts the shim back after each Fluxer package update. On other distributions, and for a Fluxer in your own directory, run `./install.sh` again after a Fluxer update.
-4. **Data.** The desktop app already keeps the guild list of every background account in a local cache (`account-engine-cache.sqlite3` in the Fluxer profile). The plugin opens this file read-only.
-5. **Display.** The plugin adds its groups to the guild column. It finds the column through the `data-flx` attributes that Fluxer publishes for themes.
-6. **Order.** The app page has no web storage, so the page sends the order of the groups and the hidden accounts to the main-process side of the plugin, which writes it to the profile directory. Right click on a group hides its account; right click in the guild column shows it again.
-7. **Click.** Once the app has fully started, the plugin calls the app's own "switch to another account and open this page" function. It finds this function by source path through the `module-map.json` file that ships with each Fluxer build, so it follows the daily interface updates.
+1. **Fluxing.** It loads the extension into the app (see [how Fluxing works](https://github.com/eurofutur/fluxing#how-it-works)).
+2. **Data.** The desktop app already keeps the guild list of every background account in a local cache (`account-engine-cache.sqlite3` in the Fluxer profile). The extension opens this file read-only. Unread messages and mentions come from the app's own account engine.
+3. **Display.** The extension adds its groups to the guild column. It finds the column through the `data-flx` attributes that Fluxer publishes for themes.
+4. **Click.** Once the app has fully started, the extension calls the app's own "switch to another account and open this page" function. It finds this function by source path through the `module-map.json` file that ships with each Fluxer build, so it follows the daily interface updates.
 
 </details>
 
@@ -67,10 +77,9 @@ Then start Fluxer. No administrator rights are needed.
 
 ```sh
 node --test test/          # unit tests (Node >= 22.5)
-node tools/pack-shim.mjs   # rebuild shim/app.asar after a change in shim/
 ```
 
-No dependency and no build step. `shim/app.asar` is committed so that the installer needs only `bash`; a test checks that it matches its sources.
+No dependency and no build step. Fluxing has its own tests in `fluxing/`.
 
 </details>
 

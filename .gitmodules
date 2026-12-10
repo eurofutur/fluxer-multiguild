@@ -1,0 +1,3 @@
+[submodule "fluxing"]
+	path = fluxing
+	url = https://github.com/eurofutur/fluxing.git
