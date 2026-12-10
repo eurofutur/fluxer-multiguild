@@ -838,13 +838,21 @@ html:not(#fmg-a):not(#fmg-b) .fmg-splash * {
 	cursor: default;
 }
 
-/* Pending friend requests: "name on @account". */
+/* Friends view: "name on user@instance". The label gives way before the name does. */
 .fmg-on {
+	flex: 0 1 auto;
+	min-width: 3rem;
 	margin-inline-start: 0.375rem;
+	overflow: hidden;
 	color: var(--text-tertiary, #9b9ba6);
-	font-size: 0.8125rem;
+	font-size: 0.75rem;
 	font-weight: 500;
+	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+[data-flx='channel.friends.friend-list-item.friend-name-row']:has(> .fmg-on) > [data-flx='channel.friends.friend-list-item.friend-name'] {
+	flex-shrink: 0;
+	max-width: 55%;
 }
 .fmg-friends-host {
 	display: flex;
