@@ -778,23 +778,62 @@ html:not(#fmg-a):not(#fmg-b) .fmg-splash * {
 	margin-inline-start: auto;
 }
 
-/* The active account under the guild name, at the top left. */
-[data-fmg-header] {
-	position: relative;
-}
-[data-fmg-header] > [data-flx='app.guild-header.guild-name'] {
-	transform: translateY(-0.4375rem);
-}
+/* The active account in the window title bar, next to "Fluxer". */
 .fmg-header-account {
-	position: absolute;
-	bottom: 0.5rem;
-	max-width: calc(100% - 3rem);
+	margin-inline-start: 0.625rem;
 	overflow: hidden;
 	color: var(--text-tertiary, #9b9ba6);
-	font-size: 0.6875rem;
-	font-weight: 500;
+	font-size: 0.75rem;
+	font-weight: 600;
 	line-height: 1rem;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	pointer-events: none;
+}
+
+/* "Add friend as <picture> @name": the account the request is sent from. */
+.fmg-as {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375em;
+	margin-inline-start: 0.5em;
+	color: var(--text-tertiary, #9b9ba6);
+	font-size: 0.75em;
+	font-weight: 500;
+	vertical-align: middle;
+}
+.fmg-icon.fmg-as-picture {
+	width: 1.25rem;
+	height: 1.25rem;
+	font-size: 0.5rem;
+}
+.fmg-as-switch {
+	padding: 0.125em 0.375em;
+	border-radius: 0.375rem;
+	cursor: pointer;
+}
+.fmg-as-switch:hover,
+.fmg-as-open {
+	background: var(--background-modifier-hover, rgba(255, 255, 255, 0.06));
+	color: var(--text-primary, #fff);
+}
+
+/* The list of signed-in accounts, opened from "as @name": a menu like the
+ * right-click one; it unfolds from the line. */
+.fmg-picker {
+	animation: fmg-picker-in 140ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+@keyframes fmg-picker-in {
+	from {
+		opacity: 0;
+		transform: scaleY(0.6);
+	}
+}
+.fmg-picker-host {
+	color: var(--text-tertiary, #9b9ba6);
+	font-weight: 400;
+}
+.fmg-menu-item.fmg-picker-active {
+	background-color: var(--surface-interactive-selected-bg, var(--background-modifier-selected, rgba(255, 255, 255, 0.08)));
+	cursor: default;
 }

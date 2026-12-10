@@ -258,8 +258,7 @@ function compareIds(a, b) {
 // messages are sorted by their last message. The app's rows are never moved.
 
 const DM_LIST_SELECTOR = '[data-flx="channel.direct-message.dm-list.dm-channel-list"]';
-const GUILD_HEADER_SELECTOR = '[data-flx="app.guild-header.header-wrapper"]';
-const GUILD_NAME_SELECTOR = '[data-flx="app.guild-header.guild-name"]';
+const TITLEBAR_SELECTOR = '[data-flx="app.native-titlebar.left"]';
 
 let dmClassHash;
 /** The app's class for a part of a direct message row, e.g. "dmItemName". */
@@ -402,28 +401,124 @@ function renderDmList() {
 	});
 }
 
-// --- The active account under the guild name, at the top left ---
+// --- The active account in the window title bar, next to "Fluxer" ---
 
 function renderHeaderAccount() {
-	const name = document.querySelector(`${GUILD_HEADER_SELECTOR} ${GUILD_NAME_SELECTOR}`);
+	const bar = document.querySelector(TITLEBAR_SELECTOR);
 	const old = document.querySelector('.fmg-header-account');
 	const account = state.accounts.find((item) => item.accountKey === activeAccountKey());
-	if (!name || !account || !state.options.showHeaderAccount || state.accounts.length < 2) {
+	if (!bar || !account || !state.options.showHeaderAccount || state.accounts.length < 2) {
 		old?.remove();
-		document.querySelector('[data-fmg-header]')?.removeAttribute('data-fmg-header');
 		return;
 	}
-	const text = `@${account.user.username || accountName(account)}${instanceHost(account.accountKey) ? ` · ${instanceHost(account.accountKey)}` : ''}`;
-	const holder = name.parentElement;
-	if (old && old.parentElement === holder && old.textContent === text) return;
+	// The title bar already names the instance ("Fluxer", or a self-hosted name).
+	const text = `@${account.user.username || accountName(account)}`;
+	if (old && old.parentElement === bar && old.textContent === text) return;
 	old?.remove();
 	const label = document.createElement('span');
 	label.className = 'fmg-header-account';
 	label.textContent = text;
+	bar.append(label);
+}
+
+// --- "Add friend": which account the request is sent from ---
+
+const ADD_FRIEND_TITLE_SELECTOR = '[data-flx="channel.direct-message.add-friend-view.title"]';
+
+function renderAddFriendAccount() {
+	const title = document.querySelector(ADD_FRIEND_TITLE_SELECTOR);
+	const old = document.querySelector('.fmg-as');
+	const account = state.accounts.find((item) => item.accountKey === activeAccountKey());
+	if (!title || !account || state.accounts.length < 2) {
+		old?.remove();
+		return;
+	}
+	const handle = `@${account.user.username || accountName(account)}`;
+	if (old && old.parentElement === title && old.dataset.fmgAccount === account.accountKey) return;
+	old?.remove();
+	const label = document.createElement('span');
+	label.className = 'fmg-as';
+	label.dataset.fmgAccount = account.accountKey;
 	label.title = accountLabel(account);
-	holder.dataset.fmgHeader = '';
-	holder.append(label);
-	label.style.left = `${Math.round(name.getBoundingClientRect().left - holder.getBoundingClientRect().left)}px`;
+	const picture = image(mediaUrl(account.accountKey, 'avatars', account.user.id, account.user.avatar, 64), acronym(accountName(account)).slice(0, 2));
+	picture.classList.add('fmg-as-picture');
+	label.append(document.createTextNode(say('en tant que', 'as')), picture, document.createTextNode(handle));
+	if (state.internals) {
+		label.classList.add('fmg-as-switch');
+		label.addEventListener('mouseenter', () => showAccountPicker(label));
+		label.addEventListener('mouseleave', () => hideAccountPicker(false));
+	}
+	title.append(label);
+}
+
+// Hovering "as @name" opens the list of signed-in accounts, centred on the
+// line (it grows as much upwards as downwards). A click sends the friend
+// request from another account: the app switches to it and the page comes back.
+
+let pickerTimer = null;
+
+function hideAccountPicker(now) {
+	clearTimeout(pickerTimer);
+	const close = () => {
+		document.querySelector('.fmg-picker')?.remove();
+		document.querySelector('.fmg-as-open')?.classList.remove('fmg-as-open');
+	};
+	if (now) close();
+	else pickerTimer = setTimeout(close, 180);
+}
+
+function showAccountPicker(label) {
+	clearTimeout(pickerTimer);
+	if (document.querySelector('.fmg-picker')) return;
+	const active = activeAccountKey();
+	const order = accountOrder();
+	const accounts = state.accounts.slice().sort((a, b) => order.indexOf(a.accountKey) - order.indexOf(b.accountKey));
+	// Same look as the app's context menus (and the extension's right-click menu).
+	const picker = document.createElement('div');
+	picker.className = 'fmg-menu fmg-picker';
+	picker.setAttribute('role', 'menu');
+	for (const account of accounts) {
+		const item = document.createElement('button');
+		item.type = 'button';
+		item.className = 'fmg-menu-item';
+		item.setAttribute('role', 'menuitem');
+		item.title = accountLabel(account);
+		const label = document.createElement('span');
+		label.className = 'fmg-menu-label';
+		label.textContent = `@${account.user.username || accountName(account)}`;
+		const host = document.createElement('span');
+		host.className = 'fmg-picker-host';
+		host.textContent = ` · ${instanceHost(account.accountKey)}`;
+		label.append(host);
+		const icon = document.createElement('span');
+		icon.className = 'fmg-menu-icon';
+		icon.append(image(mediaUrl(account.accountKey, 'avatars', account.user.id, account.user.avatar, 32), acronym(accountName(account)).slice(0, 1)));
+		item.append(label, icon);
+		if (account.accountKey === active) {
+			item.setAttribute('aria-current', 'true');
+			item.classList.add('fmg-picker-active');
+		} else {
+			item.addEventListener('click', () => {
+				hideAccountPicker(true);
+				const addFriendTab = () => document.querySelector('[data-flx="channel.direct-message.dm-friends-view.tab-button.set-active-tab--4"]')?.click();
+				openRoute(account, `${account.accountKey}\n@me`, '/channels/@me', '/channels/@me', addFriendTab);
+			});
+		}
+		picker.append(item);
+	}
+	picker.addEventListener('mouseenter', () => clearTimeout(pickerTimer));
+	picker.addEventListener('mouseleave', () => hideAccountPicker(false));
+	document.body.append(picker);
+	label.classList.add('fmg-as-open');
+	const box = label.getBoundingClientRect();
+	// Measured without the opening animation's scale.
+	const size = {width: picker.offsetWidth, height: picker.offsetHeight};
+	const top = Math.max(8, Math.min(window.innerHeight - size.height - 8, box.top + box.height / 2 - size.height / 2));
+	// At the right of "as @name", so that the title stays visible.
+	picker.style.left = `${Math.round(Math.max(8, Math.min(window.innerWidth - size.width - 8, box.right + 8)))}px`;
+	picker.style.top = `${Math.round(top)}px`;
+	// The list unfolds from the line: as much upwards as downwards.
+	picker.style.transformOrigin = `50% ${Math.round(box.top + box.height / 2 - top)}px`;
 }
 
 // --- Rendering ---
@@ -593,7 +688,7 @@ function openDm(account, dm) {
  * icon shows a loader, and the new page fades in once it is loaded. The pages
  * that the app shows in between (it passes through other guilds) stay hidden.
  */
-function openRoute(account, token, route, path) {
+function openRoute(account, token, route, path, then) {
 	if (!state.internals || state.switching) return;
 	const isCurrent = () => state.switching === token;
 	const root = document.documentElement;
@@ -640,7 +735,10 @@ function openRoute(account, token, route, path) {
 		.then(() => state.internals.switchToOtherAccount(account.accountKey, route))
 		.catch((error) => console.warn('[fluxer-multiguild] switch failed', error))
 		.then(() => whenLoaded(path, isCurrent))
-		.finally(finish);
+		.finally(() => {
+			finish();
+			then?.();
+		});
 }
 
 function guildButton(account, guild) {
@@ -1129,7 +1227,7 @@ function setChildren(parent, nodes) {
 function render() {
 	state.scheduled = false;
 	if (state.dragKey) return;
-	for (const draw of [renderDmList, renderHeaderAccount]) {
+	for (const draw of [renderDmList, renderHeaderAccount, renderAddFriendAccount]) {
 		try {
 			draw();
 		} catch (error) {
@@ -1327,15 +1425,15 @@ function schedule() {
 // Mutation callbacks run before the next paint: rendering here, not on a timer,
 // means the user never sees the column between two states.
 // Only changes of the guild column matter; the rest of the page is ignored.
-// Also watched: the direct message list and the guild header, which the extension fills too.
-const WATCHED = `${LIST_SELECTOR}, ${DM_LIST_SELECTOR}, ${GUILD_HEADER_SELECTOR}`;
+// Also watched: the direct message list and the title bar, which the extension fills too.
+const WATCHED = `${LIST_SELECTOR}, ${DM_LIST_SELECTOR}, ${TITLEBAR_SELECTOR}, ${ADD_FRIEND_TITLE_SELECTOR}`;
 function touchesColumn(mutation) {
 	const target = mutation.target;
 	if (!(target instanceof Element)) return false;
-	if (target.closest('.fmg-host, .fmg-frame, .fmg-loader, .fmg-dm-row, .fmg-header-account')) return false;
-	if (target.closest(COLUMN_SELECTOR) || target.closest(DM_LIST_SELECTOR) || target.closest(GUILD_HEADER_SELECTOR)) return true;
+	if (target.closest('.fmg-host, .fmg-frame, .fmg-loader, .fmg-dm-row, .fmg-header-account, .fmg-as')) return false;
+	if (target.closest(COLUMN_SELECTOR) || target.closest(DM_LIST_SELECTOR) || target.closest(TITLEBAR_SELECTOR)) return true;
 	for (const node of mutation.addedNodes) {
-		if (node instanceof Element && !node.classList.contains('fmg-dm-row') && !node.classList.contains('fmg-header-account') && (node.matches(WATCHED) || node.querySelector(WATCHED))) return true;
+		if (node instanceof Element && !node.matches('.fmg-dm-row, .fmg-header-account, .fmg-as') && (node.matches(WATCHED) || node.querySelector(WATCHED))) return true;
 	}
 	return false;
 }
@@ -1450,8 +1548,8 @@ fluxing.registerSettings((container, ui) => {
 			onChange: (value) => setOption('mergeDmList', value),
 		}),
 		ui.switchRow({
-			label: say('Compte actif sous le nom du serveur', 'Active account under the guild name'),
-			description: say('En haut à gauche, le @pseudo et l\'instance du compte avec lequel vous lisez.', 'At the top left, the @name and instance of the account you are reading with.'),
+			label: say('Compte actif dans la barre de titre', 'Active account in the title bar'),
+			description: say('En haut à gauche, à côté du nom de l\'instance : le @pseudo du compte avec lequel vous lisez.', 'At the top left, next to the instance name: the @name of the account you are reading with.'),
 			checked: state.options.showHeaderAccount,
 			onChange: (value) => setOption('showHeaderAccount', value),
 		}),
