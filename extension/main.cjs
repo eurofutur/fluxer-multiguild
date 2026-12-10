@@ -8,7 +8,7 @@ const {CACHE_FILE, readAccounts} = require('./cache.cjs');
 const {diagnose} = require('./diagnostics.cjs');
 
 const DEBOUNCE_MS = 1500;
-const OPTIONS = ['showDmStack', 'showBadges'];
+const OPTIONS = ['showDmStack', 'mergeDmList', 'showBadges', 'showHeaderAccount'];
 
 /** Keeps only what the extension stores: group order, hidden accounts, display options. */
 function cleanSettings(value) {
