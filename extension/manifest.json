@@ -2,9 +2,8 @@
 	"id": "fluxer-multiguild",
 	"name": "Multiguild",
 	"description": "All your signed-in accounts at once: guilds, direct messages, friend requests.",
-	"version": "1.4.1",
+	"version": "1.5.0",
 	"repo": "eurofutur/fluxer-multiguild",
-	"main": "main.cjs",
 	"renderer": [
 		"page-01-core.js",
 		"page-02-dm-list.js",
@@ -30,11 +29,7 @@
 	],
 	"world": "main",
 	"icon": "icon.svg",
-	"diagnostics": "diagnostics.cjs",
 	"files": [
-		"main.cjs",
-		"cache.cjs",
-		"diagnostics.cjs",
 		"page-01-core.js",
 		"page-02-dm-list.js",
 		"page-03-title-bar.js",
