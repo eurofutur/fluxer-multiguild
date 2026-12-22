@@ -94,7 +94,7 @@ function setChildren(parent, nodes) {
 /** The parts outside the guild column: cheap, drawn on their own when only they changed. */
 function renderOthers() {
 	state.scheduledOthers = false;
-	for (const draw of [renderDmList, renderHeaderAccount, renderAddFriendAccount, renderFriendsView]) {
+	for (const draw of [renderNotes, renderDmList, renderHeaderAccount, renderAddFriendAccount, renderFriendsView]) {
 		try {
 			draw();
 		} catch (error) {

@@ -34,3 +34,44 @@
 	flex: none;
 	margin-inline-start: auto;
 }
+
+/* One "Personal notes" row per account. The account's name goes under the title
+ * of every row; in the app's own row, it is drawn from an attribute, so that the
+ * app's text is never changed. */
+.fmg-notes-row {
+	box-sizing: border-box;
+	flex: none;
+}
+.fmg-notes-content,
+[data-flx='channel.direct-message.dm-list.clickable-item-content--2']:has([data-fmg-label]) {
+	min-width: 0;
+}
+.fmg-notes-icon {
+	position: relative;
+	flex: none;
+}
+.fmg-notes-icon > .fmg-icon.fmg-mark {
+	left: -0.25rem;
+	bottom: -0.1875rem;
+	width: 0.875rem;
+	height: 0.875rem;
+	font-size: 0.4375rem;
+	box-shadow: 0 0 0 0.125rem var(--background-secondary, rgb(28, 27, 32));
+}
+[data-fmg-label] {
+	min-width: 0;
+	overflow: hidden;
+	line-height: 1.125rem;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+[data-fmg-label]::after {
+	content: attr(data-fmg-label);
+	display: block;
+	overflow: hidden;
+	color: color-mix(in srgb, currentcolor 85%, transparent);
+	font-size: 0.6875rem;
+	font-weight: 500;
+	line-height: 1rem;
+	text-overflow: ellipsis;
+}

@@ -22,6 +22,8 @@ Fluxer keeps several accounts signed in but shows one at a time. Multiguild show
 - **Guilds** of every account in the guild column, one framed group per account. Click one to switch account and open it.
 - **Direct messages** of every account in one list, unread ones at the top of the column.
 - **Friends** and friend requests of every account in the friends view, with a filter by account.
+- **Personal notes** of every account, one row each, with the account and instance name.
+- **Calls**: Fluxer hangs up when it changes account, so Multiguild asks first.
 - **Which account**: `@name` in the title bar; *Add friend* says which account sends, hover to pick another.
 
 Drag a group to move it. Right click a group to hide its account, right click the column to show it again. Options and a diagnostic are in *Settings › Extensions › Multiguild*.

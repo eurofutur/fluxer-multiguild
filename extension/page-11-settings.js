@@ -44,6 +44,18 @@ fluxing.registerSettings((container, ui) => {
 			onChange: (value) => setOption('mergeDmList', value),
 		}),
 		ui.switchRow({
+			label: say('Notes personnelles de chaque compte', 'Personal notes of every account'),
+			description: say('Sur la page d\'accueil, une ligne « Notes personnelles » par compte, avec le nom du compte et de l\'instance.', 'On the home page, one "Personal notes" row per account, with the account and instance name.'),
+			checked: state.options.showNotes,
+			onChange: (value) => setOption('showNotes', value),
+		}),
+		ui.switchRow({
+			label: say('Demander avant de quitter un appel', 'Ask before leaving a call'),
+			description: say('Fluxer raccroche quand il change de compte. Pendant un appel, une fenêtre demande confirmation d\'abord.', 'Fluxer hangs up when it changes account. During a call, a window asks you to confirm first.'),
+			checked: state.options.confirmLeaveCall,
+			onChange: (value) => setOption('confirmLeaveCall', value),
+		}),
+		ui.switchRow({
 			label: say('Compte actif dans la barre de titre', 'Active account in the title bar'),
 			description: say('En haut à gauche, à côté du nom de l\'instance : le @pseudo du compte avec lequel vous lisez.', 'At the top left, next to the instance name: the @name of the account you are reading with.'),
 			checked: state.options.showHeaderAccount,
@@ -61,6 +73,7 @@ fluxing.registerSettings((container, ui) => {
 	const checks = ui.section(say('Diagnostic', 'Diagnostics'));
 	checks.content.append(
 		ui.row(say('Fonctions internes de Fluxer', 'Fluxer internals'), state.internals ? say('trouvées', 'found') : state.internalsError ?? say('en attente', 'waiting'), state.internals ? 'ok' : state.internalsError ? 'error' : undefined),
+		ui.row(say('Détection des appels', 'Call detection'), state.internals?.voice ? say('trouvée', 'found') : state.internals ? say('introuvable : aucun avertissement pendant un appel', 'not found: no warning during a call') : say('en attente', 'waiting'), state.internals?.voice ? 'ok' : state.internals ? 'error' : undefined),
 		ui.row(say('Cache des comptes', 'Account cache'), state.accountsError ?? cacheSummary(), state.accountsError ? 'error' : 'ok'),
 	);
 	if (!state.accountsError && state.accounts.length < 2) checks.content.append(ui.note(say('Moins de 2 comptes : rien de plus à afficher pour l\'instant.', 'Fewer than 2 accounts: nothing extra to show yet.')));

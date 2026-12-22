@@ -162,13 +162,28 @@ function openDm(account, dm) {
 	openRoute(account, dmKey(dm), route, route);
 }
 
+/** The app keeps a user's personal notes in a conversation that has the user's own id. */
+function openNotes(account) {
+	if (!state.internals) return;
+	const route = state.internals.routes.dmChannel(account.user.id);
+	openRoute(account, `${account.accountKey}\n@me\nnotes`, route, route);
+}
+
 /**
  * Opens a page of another account. To the user: the page fades out, the clicked
  * icon shows a loader, and the new page fades in once it is loaded. The pages
  * that the app shows in between (it passes through other guilds) stay hidden.
+ * The app hangs up when it changes account: during a call, the user is asked first.
  */
 function openRoute(account, token, route, path, then) {
-	if (!state.internals || state.switching) return;
+	if (!state.internals || state.switching || state.callDialog) return;
+	const call = state.options.confirmLeaveCall ? currentCall() : null;
+	if (call) askLeaveCall(call, () => switchTo(account, token, route, path, then));
+	else switchTo(account, token, route, path, then);
+}
+
+function switchTo(account, token, route, path, then) {
+	if (state.switching) return;
 	const isCurrent = () => state.switching === token;
 	const root = document.documentElement;
 	state.switching = token;
