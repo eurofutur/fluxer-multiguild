@@ -26,6 +26,9 @@ const SOURCES = {
 	commands: 'fluxer_app/src/features/search/commands/QuickSwitcherCommands.tsx',
 	accounts: 'fluxer_app/src/features/auth/state/Accounts.ts',
 	routes: 'fluxer_app/src/app/Routes.ts',
+	voice: 'fluxer_app/src/features/voice/engine/VoiceRuntime.ts',
+	channels: 'fluxer_app/src/features/channel/state/Channels.ts',
+	guilds: 'fluxer_app/src/features/guild/state/Guilds.ts',
 };
 
 const state = {
@@ -34,7 +37,7 @@ const state = {
 	activity: new Map(),
 	dms: [],
 	hidden: [],
-	options: {showDmStack: true, mergeDmList: true, showBadges: true, showHeaderAccount: true},
+	options: {showDmStack: true, mergeDmList: true, showNotes: true, confirmLeaveCall: true, showBadges: true, showHeaderAccount: true},
 	friendsFilter: null,
 	menu: null,
 	dropBar: null,
@@ -57,6 +60,7 @@ const state = {
 	switchStartedAt: 0,
 	loader: null,
 	splash: null,
+	callDialog: null,
 	elements: new Map(),
 	frame: null,
 };
@@ -85,7 +89,16 @@ async function loadInternals() {
 		load(SOURCES.accounts),
 		load(SOURCES.routes),
 	]);
+	// The call: without these, everything else still works.
+	const optional = (source) =>
+		load(source)
+			.then((get) => get('default') ?? null)
+			.catch(() => null);
+	const [voice, channels, guilds] = await Promise.all([optional(SOURCES.voice), optional(SOURCES.channels), optional(SOURCES.guilds)]);
 	const internals = {
+		voice,
+		channels,
+		guilds,
 		switchToOtherAccount: commands('switchToOtherAccount'),
 		accounts: accounts('default'),
 		routes: routes('Routes'),

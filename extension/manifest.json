@@ -2,7 +2,7 @@
 	"id": "fluxer-multiguild",
 	"name": "Multiguild",
 	"description": "All your signed-in accounts at once: guilds, direct messages, friend requests.",
-	"version": "1.5.0",
+	"version": "1.6.0",
 	"repo": "eurofutur/fluxer-multiguild",
 	"renderer": [
 		"page-01-core.js",
@@ -15,7 +15,8 @@
 		"page-08-menu.js",
 		"page-09-render.js",
 		"page-10-wiring.js",
-		"page-11-settings.js"
+		"page-11-settings.js",
+		"page-12-call.js"
 	],
 	"style": [
 		"style-01-column.css",
@@ -25,7 +26,8 @@
 		"style-05-dm-list.css",
 		"style-06-title-bar.css",
 		"style-07-add-friend.css",
-		"style-08-friends.css"
+		"style-08-friends.css",
+		"style-09-call.css"
 	],
 	"world": "main",
 	"icon": "icon.svg",
@@ -41,6 +43,7 @@
 		"page-09-render.js",
 		"page-10-wiring.js",
 		"page-11-settings.js",
+		"page-12-call.js",
 		"icon.svg",
 		"style-01-column.css",
 		"style-02-menu.css",
@@ -49,6 +52,7 @@
 		"style-05-dm-list.css",
 		"style-06-title-bar.css",
 		"style-07-add-friend.css",
-		"style-08-friends.css"
+		"style-08-friends.css",
+		"style-09-call.css"
 	]
 }

@@ -8,7 +8,7 @@
 // places the extension fills (direct message list, title bar, friends view)
 // only redraw those. The extension's own elements (class "fmg-…") never count.
 const OWN = '[class*="fmg-"]';
-const OTHERS = `${DM_LIST_SELECTOR}, ${TITLEBAR_SELECTOR}, ${ADD_FRIEND_TITLE_SELECTOR}, ${FRIENDS_VIEW_SELECTOR}`;
+const OTHERS = `${HOME_LIST_SELECTOR}, ${DM_LIST_SELECTOR}, ${TITLEBAR_SELECTOR}, ${ADD_FRIEND_TITLE_SELECTOR}, ${FRIENDS_VIEW_SELECTOR}`;
 function touches(mutation, inside, appears) {
 	const target = mutation.target;
 	if (!(target instanceof Element) || target.closest(OWN)) return false;

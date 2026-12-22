@@ -93,6 +93,82 @@ function dmRow(account, dm, mentions) {
 	return row;
 }
 
+// --- Personal notes of the other accounts, under the app's own "Personal notes" ---
+
+const HOME_LIST_SELECTOR = '[data-flx="channel.direct-message.dm-list.scroller-content"]';
+const NOTES_SELECTOR = '[data-flx="channel.direct-message.dm-list.clickable-item-content--2"]';
+const FRIENDS_ITEM_SELECTOR = '[data-flx="channel.direct-message.dm-list.clickable-item-inner"]';
+const NOTES_ICON =
+	'<svg viewBox="0 0 256 256" width="20" height="20" fill="none" stroke="currentColor" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+	'<rect x="48" y="40" width="160" height="176" rx="12"/><path d="M88 96h80M88 136h80M88 176h40"/></svg>';
+
+/** An instance can turn personal notes off. Unknown counts as on, as in the app. */
+function hasNotes(account) {
+	try {
+		return state.internals?.accounts?.getAccount(account.accountKey)?.instance?.community?.personal_notes_enabled !== false;
+	} catch {
+		return true;
+	}
+}
+
+function notesRow(account, name, icon) {
+	const row = document.createElement('div');
+	row.className = `${dmClass('clickableItem')} fmg-notes-row`;
+	row.dataset.fmgAccount = account.accountKey;
+	row.title = `${name} — ${accountLabel(account)}`;
+	activate(row, () => openNotes(account));
+	const content = document.createElement('div');
+	content.className = `${dmClass('clickableItemContent')} fmg-notes-content`;
+	const picture = document.createElement('div');
+	picture.className = `${dmClass('clickableItemIcon')} fmg-notes-icon`;
+	picture.innerHTML = icon;
+	picture.append(accountMark(account));
+	const text = document.createElement('span');
+	text.className = `${dmClass('clickableItemText')} fmg-notes-text`;
+	text.dataset.fmgLabel = accountLabel(account);
+	text.textContent = name;
+	content.append(picture, text);
+	row.append(content);
+	return row;
+}
+
+/** One "Personal notes" row per other account. Every row, the app's included, says which account it is. */
+function renderNotes() {
+	const list = document.querySelector(HOME_LIST_SELECTOR);
+	if (!list) return;
+	const active = activeAccountKey();
+	const content = list.querySelector(NOTES_SELECTOR);
+	const text = content?.querySelector('span') ?? null;
+	const name = text?.textContent || say('Notes personnelles', 'Personal notes');
+	const icon = content?.querySelector('svg')?.outerHTML ?? NOTES_ICON;
+	// The row of the app's list that ours go under: its notes, or else its friends item.
+	let anchor = content ?? list.querySelector(FRIENDS_ITEM_SELECTOR);
+	while (anchor && anchor.parentElement !== list) anchor = anchor.parentElement;
+	const order = accountOrder();
+	const rows =
+		state.options.showNotes && anchor
+			? state.accounts
+					.filter((account) => account.accountKey !== active && !isHidden(account.accountKey) && hasNotes(account))
+					.sort((a, b) => order.indexOf(a.accountKey) - order.indexOf(b.accountKey))
+					.map((account) => {
+						const signature = JSON.stringify([Boolean(state.internals), mediaEndpoint(account.accountKey), account.user.avatar, accountLabel(account), name, icon]);
+						return reuse(`notes\n${account.accountKey}`, signature, () => notesRow(account, name, icon));
+					})
+			: [];
+	const owner = state.accounts.find((account) => account.accountKey === active);
+	if (text) {
+		if (rows.length > 0 && owner) {
+			if (text.dataset.fmgLabel !== accountLabel(owner)) text.dataset.fmgLabel = accountLabel(owner);
+		} else delete text.dataset.fmgLabel;
+	}
+	for (const node of list.querySelectorAll(':scope > .fmg-notes-row')) if (!rows.includes(node)) node.remove();
+	let previous = anchor;
+	for (const row of rows) {
+		if (previous.nextElementSibling !== row) previous.after(row);
+		previous = row;
+	}
+}
+
 function renderDmList() {
 	const list = document.querySelector(DM_LIST_SELECTOR);
 	if (!list) return;
