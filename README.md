@@ -52,4 +52,4 @@ Then quit Fluxer completely (tray icon › Quit) and start it again. Windows: qu
 
 ## Development
 
-`node --test test/` (Node ≥ 22.5). No dependency, no build. The extension is in `extension/`: `main.cjs` and `cache.cjs` in the main process, `page-*.js` and `style-*.css` in the page, loaded in order. Built on [Fluxing](https://github.com/eurofutur/fluxing).
+`node --test test/` (Node ≥ 22.5). No dependency, no build. The extension is in `extension/`: `page-*.js` and `style-*.css`, loaded in order in the page. There is no main-process part: Fluxing (1.3 or later) reads the account cache and keeps the settings. Built on [Fluxing](https://github.com/eurofutur/fluxing).

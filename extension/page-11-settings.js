@@ -59,21 +59,20 @@ fluxing.registerSettings((container, ui) => {
 	container.append(display.element);
 
 	const checks = ui.section(say('Diagnostic', 'Diagnostics'));
-	const label = {ok: say('ok', 'ok'), fail: say('problème', 'problem'), note: say('info', 'note')};
 	checks.content.append(
 		ui.row(say('Fonctions internes de Fluxer', 'Fluxer internals'), state.internals ? say('trouvées', 'found') : state.internalsError ?? say('en attente', 'waiting'), state.internals ? 'ok' : state.internalsError ? 'error' : undefined),
+		ui.row(say('Cache des comptes', 'Account cache'), state.accountsError ?? cacheSummary(), state.accountsError ? 'error' : 'ok'),
 	);
-	const results = el('div', 'fmg-settings-checks');
-	results.append(ui.note(say('Vérification…', 'Checking…')));
-	checks.content.append(results);
-	fluxing
-		.request('diagnostics')
-		.then((list) => {
-			results.replaceChildren(...list.map((item) => ui.row(label[item.status] ?? item.status, item.text, item.status === 'ok' ? 'ok' : item.status === 'fail' ? 'error' : undefined)));
-		})
-		.catch((error) => results.replaceChildren(ui.note(String(error.message), 'error')));
+	if (!state.accountsError && state.accounts.length < 2) checks.content.append(ui.note(say('Moins de 2 comptes : rien de plus à afficher pour l\'instant.', 'Fewer than 2 accounts: nothing extra to show yet.')));
 	container.append(checks.element);
 });
+
+/** What was read, in numbers. */
+function cacheSummary() {
+	const count = (name) => state.accounts.reduce((sum, account) => sum + (account[name]?.length ?? 0), 0);
+	const [accounts, guilds, dms, friends] = [state.accounts.length, count('guilds'), count('dms'), count('friends')];
+	return say(`${accounts} compte(s), ${guilds} serveur(s), ${dms} message(s) privé(s), ${friends} ami(s)`, `${accounts} account(s), ${guilds} guild(s), ${dms} direct message(s), ${friends} friend(s)`);
+}
 
 function el(tag, className) {
 	const node = document.createElement(tag);

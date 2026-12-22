@@ -30,6 +30,7 @@ const SOURCES = {
 
 const state = {
 	accounts: [],
+	accountsError: null,
 	activity: new Map(),
 	dms: [],
 	hidden: [],
@@ -104,8 +105,7 @@ function activeAccountKey() {
 }
 
 // The app page has no web storage (no localStorage, no IndexedDB). The order of
-// the groups, the hidden accounts and the options are kept by the main-process
-// side of the extension, in a small file in the Fluxer profile.
+// the groups, the hidden accounts and the options are kept by Fluxing, in a small file in the Fluxer profile.
 
 function saveOrder(order) {
 	state.order = order;
@@ -113,7 +113,7 @@ function saveOrder(order) {
 }
 
 function saveSettings() {
-	fluxing.request('save', {order: state.order, hidden: state.hidden, options: state.options}).catch((error) => console.warn('[fluxer-multiguild] save failed', error));
+	fluxing.settings.write({order: state.order, hidden: state.hidden, options: state.options}).catch((error) => console.warn('[fluxer-multiguild] save failed', error));
 }
 
 function isHidden(accountKey) {

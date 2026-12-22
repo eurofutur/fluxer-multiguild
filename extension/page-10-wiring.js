@@ -53,7 +53,7 @@ function ensureInternals() {
 		return;
 	}
 	setTimeout(() => {
-		// The main-process side notes that loading has begun. If the app does not
+		// Fluxing notes that loading has begun. If the app does not
 		// survive it, the next start skips this step, so the app always starts.
 		fluxing.risky('start');
 		loadInternals()
@@ -77,21 +77,40 @@ try {
 	});
 } catch {}
 
-window.__fluxerMultiguild = {
-	version: 1,
-	state,
-	update(accounts, settings) {
-		state.accounts = Array.isArray(accounts) ? accounts : [];
-		if (!state.settingsLoaded && settings) {
-			state.settingsLoaded = true;
-			if (Array.isArray(settings.order)) state.order = settings.order.filter((key) => typeof key === 'string');
-			if (Array.isArray(settings.hidden)) state.hidden = settings.hidden.filter((key) => typeof key === 'string');
-			if (settings.options && typeof settings.options === 'object') {
-				for (const name of Object.keys(state.options)) state.options[name] = settings.options[name] !== false;
-			}
-			state.skipInternals = settings.skipInternals === true || fluxing.skipRisky;
-		}
-		schedule();
-		refreshActivity();
-	},
-};
+window.__fluxerMultiguild = {version: 1, state};
+
+const MAX_KEYS = 200;
+const MAX_KEY_LENGTH = 512;
+
+/** Takes the saved settings: only what the extension stores, each value checked. */
+function applySettings(saved) {
+	const keys = (list) => (Array.isArray(list) ? list : []).filter((key) => typeof key === 'string' && key.length <= MAX_KEY_LENGTH).slice(0, MAX_KEYS);
+	state.order = keys(saved?.order);
+	state.hidden = keys(saved?.hidden);
+	for (const name of Object.keys(state.options)) state.options[name] = saved?.options?.[name] !== false;
+	state.skipInternals = fluxing.skipRisky;
+	state.settingsLoaded = true;
+}
+
+/** Takes the accounts that Fluxing read in the app's local cache. */
+function applyAccounts(result) {
+	state.accounts = Array.isArray(result?.accounts) ? result.accounts : [];
+	state.accountsError = result?.error ?? null;
+	schedule();
+	refreshActivity();
+}
+
+// The settings first: drawing the groups saves their order, which must not
+// replace the saved one.
+fluxing.settings
+	.read()
+	.then((saved) => {
+		applySettings(saved);
+		fluxing.accounts.onChange(applyAccounts);
+		return fluxing.accounts.read();
+	})
+	.then((result) => {
+		applyAccounts(result);
+		fluxing.refreshSettings();
+	})
+	.catch((error) => console.warn('[fluxer-multiguild] could not start:', error));
