@@ -63,3 +63,92 @@ test('the call says where it takes place; unknown internals mean no call', () =>
 	assert.equal(direct.callPlace(direct.currentCall()), 'Private call');
 	assert.equal(page().currentCall(), null);
 });
+
+/** renderNotes on a small stand-in for the app's list: friends, the app's notes (or not), the messages. */
+function notesList({nativeNotes = true} = {}) {
+	const list = {children: [], moves: 0};
+	const node = (name, ours = false) => ({
+		name,
+		ours,
+		parentElement: null,
+		dataset: {},
+		get index() {
+			return list.children.indexOf(this);
+		},
+		get previousElementSibling() {
+			return list.children[this.index - 1] ?? null;
+		},
+		get nextElementSibling() {
+			return list.children[this.index + 1] ?? null;
+		},
+		remove() {
+			if (this.index >= 0) list.children.splice(this.index, 1);
+			this.parentElement = null;
+		},
+		put(row, offset) {
+			list.moves += 1;
+			row.remove();
+			list.children.splice(this.index + offset, 0, row);
+			row.parentElement = list;
+		},
+		before(row) {
+			this.put(row, 0);
+		},
+		after(row) {
+			this.put(row, 1);
+		},
+		querySelector: () => null,
+	});
+	const friends = node('friends');
+	const notes = node('native');
+	list.children = [friends, ...(nativeNotes ? [notes] : []), node('messages')];
+	for (const child of list.children) child.parentElement = list;
+	list.querySelector = (selector) => (selector.includes('content--2') ? (nativeNotes ? notes : null) : friends);
+	list.querySelectorAll = () => list.children.filter((child) => child.ours);
+
+	const state = {accounts: ['c', 'a', 'b'].map((key) => ({accountKey: key, user: {avatar: null}})), options: {showNotes: true}, internals: null};
+	const page = {active: 'a', order: ['a', 'b', 'c']};
+	const made = new Map();
+	const reuse = (key) => {
+		if (!made.has(key)) made.set(key, node(key.split('\n')[1], true));
+		return made.get(key);
+	};
+	const names = ['state', 'document', 'say', 'activeAccountKey', 'accountOrder', 'isHidden', 'mediaEndpoint', 'accountLabel', 'reuse'];
+	const renderNotes = new Function(...names, `${read('page-02-dm-list.js')}\nreturn renderNotes;`)(state, {querySelector: () => list}, (fr, en) => en, () => page.active, () => page.order, () => false, () => '', (account) => account.accountKey, reuse);
+
+	return {
+		page,
+		state,
+		list,
+		/** The rows after drawing with this active account; the app's notes row counts as that account's. */
+		draw(active) {
+			page.active = active;
+			renderNotes();
+			return list.children.map((child) => (child === notes ? active : child.name)).join(' ');
+		},
+	};
+}
+
+test('personal notes keep their place whichever account is active', () => {
+	const {draw, list} = notesList();
+	for (const active of ['a', 'b', 'c', 'a', 'c', 'b']) assert.equal(draw(active), 'friends a b c messages');
+
+	// Nothing to move: nothing is touched (each change would draw again).
+	list.moves = 0;
+	draw('b');
+	assert.equal(list.moves, 0);
+});
+
+test('personal notes follow the order of the accounts, and go away with the option', () => {
+	const {draw, page, state} = notesList();
+	draw('b');
+	page.order = ['c', 'b', 'a'];
+	assert.equal(draw('b'), 'friends c b a messages');
+	state.options.showNotes = false;
+	assert.equal(draw('b'), 'friends b messages');
+});
+
+test('without the app\'s own notes, the others go under the friends item', () => {
+	const {draw} = notesList({nativeNotes: false});
+	assert.equal(draw('b'), 'friends a c messages');
+});

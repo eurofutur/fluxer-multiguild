@@ -93,7 +93,7 @@ function dmRow(account, dm, mentions) {
 	return row;
 }
 
-// --- Personal notes of the other accounts, under the app's own "Personal notes" ---
+// --- Personal notes of the other accounts, around the app's own "Personal notes" ---
 
 const HOME_LIST_SELECTOR = '[data-flx="channel.direct-message.dm-list.scroller-content"]';
 const NOTES_SELECTOR = '[data-flx="channel.direct-message.dm-list.clickable-item-content--2"]';
@@ -132,7 +132,11 @@ function notesRow(account, name, icon) {
 	return row;
 }
 
-/** One "Personal notes" row per other account. Every row, the app's included, says which account it is. */
+/**
+ * One "Personal notes" row per other account. Every row, the app's included, says
+ * which account it is. The app's row is the active account's: ours go above and
+ * below it in the account order, so that no account moves when another one opens.
+ */
 function renderNotes() {
 	const list = document.querySelector(HOME_LIST_SELECTOR);
 	if (!list) return;
@@ -141,20 +145,24 @@ function renderNotes() {
 	const text = content?.querySelector('span') ?? null;
 	const name = text?.textContent || say('Notes personnelles', 'Personal notes');
 	const icon = content?.querySelector('svg')?.outerHTML ?? NOTES_ICON;
-	// The row of the app's list that ours go under: its notes, or else its friends item.
+	// The row of the app's list that ours go around: its notes; or else its friends item, and ours go under it.
 	let anchor = content ?? list.querySelector(FRIENDS_ITEM_SELECTOR);
 	while (anchor && anchor.parentElement !== list) anchor = anchor.parentElement;
 	const order = accountOrder();
-	const rows =
+	const rank = (accountKey) => {
+		const index = order.indexOf(accountKey);
+		return index < 0 ? order.length : index;
+	};
+	const shown =
 		state.options.showNotes && anchor
 			? state.accounts
 					.filter((account) => account.accountKey !== active && !isHidden(account.accountKey) && hasNotes(account))
-					.sort((a, b) => order.indexOf(a.accountKey) - order.indexOf(b.accountKey))
-					.map((account) => {
-						const signature = JSON.stringify([Boolean(state.internals), mediaEndpoint(account.accountKey), account.user.avatar, accountLabel(account), name, icon]);
-						return reuse(`notes\n${account.accountKey}`, signature, () => notesRow(account, name, icon));
-					})
+					.sort((a, b) => rank(a.accountKey) - rank(b.accountKey))
 			: [];
+	const rows = shown.map((account) => {
+		const signature = JSON.stringify([Boolean(state.internals), mediaEndpoint(account.accountKey), account.user.avatar, accountLabel(account), name, icon]);
+		return reuse(`notes\n${account.accountKey}`, signature, () => notesRow(account, name, icon));
+	});
 	const owner = state.accounts.find((account) => account.accountKey === active);
 	if (text) {
 		if (rows.length > 0 && owner) {
@@ -162,8 +170,14 @@ function renderNotes() {
 		} else delete text.dataset.fmgLabel;
 	}
 	for (const node of list.querySelectorAll(':scope > .fmg-notes-row')) if (!rows.includes(node)) node.remove();
+	const above = content && active != null ? shown.filter((account) => rank(account.accountKey) < rank(active)).length : 0;
+	let next = anchor;
+	for (const row of rows.slice(0, above).reverse()) {
+		if (next.previousElementSibling !== row) next.before(row);
+		next = row;
+	}
 	let previous = anchor;
-	for (const row of rows) {
+	for (const row of rows.slice(above)) {
 		if (previous.nextElementSibling !== row) previous.after(row);
 		previous = row;
 	}

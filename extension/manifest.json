@@ -2,7 +2,7 @@
 	"id": "fluxer-multiguild",
 	"name": "Multiguild",
 	"description": "All your signed-in accounts at once: guilds, direct messages, friend requests.",
-	"version": "1.6.0",
+	"version": "1.6.1",
 	"repo": "eurofutur/fluxer-multiguild",
 	"renderer": [
 		"page-01-core.js",
